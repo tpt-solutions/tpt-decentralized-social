@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - TPT Decentralized Social Network</title>
+    <meta name="description" content="TPT Social Network Administration Panel">
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="nav-container">
+                <h1>TPT Social - Admin</h1>
+                <div class="nav-links">
+                    <a href="/dashboard">Back to User Dashboard</a>
+                    <button id="logoutBtn" class="btn-secondary">Logout</button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="admin-dashboard">
+        <div class="container">
+            <div class="admin-grid">
+                <!-- Sidebar -->
+                <aside class="admin-sidebar">
+                    <nav class="admin-nav">
+                        <a href="#overview" class="nav-item active" data-section="overview">
+                            <span class="nav-icon">📊</span>
+                            Overview
+                        </a>
+                        <a href="#users" class="nav-item" data-section="users">
+                            <span class="nav-icon">👥</span>
+                            Users
+                        </a>
+                        <a href="#content" class="nav-item" data-section="content">
+                            <span class="nav-icon">📝</span>
+                            Content
+                        </a>
+                        <a href="#analytics" class="nav-item" data-section="analytics">
+                            <span class="nav-icon">📈</span>
+                            Analytics
+                        </a>
+                        <a href="#system" class="nav-item" data-section="system">
+                            <span class="nav-icon">⚙️</span>
+                            System
+                        </a>
+                        <a href="#security" class="nav-item" data-section="security">
+                            <span class="nav-icon">🔒</span>
+                            Security
+                        </a>
+                    </nav>
+                </aside>
+
+                <!-- Main Content -->
+                <div class="admin-main">
+                    <!-- Overview Section -->
+                    <section id="overviewSection" class="admin-section active">
+                        <div class="section-header">
+                            <h2>Platform Overview</h2>
+                            <div class="overview-stats">
+                                <div class="stat-card">
+                                    <h3 id="totalUsers">0</h3>
+                                    <p>Total Users</p>
+                                </div>
+                                <div class="stat-card">
+                                    <h3 id="totalPosts">0</h3>
+                                    <p>Total Posts</p>
+                                </div>
+                                <div class="stat-card">
+                                    <h3 id="activeSubscriptions">0</h3>
+                                    <p>Active Subscriptions</p>
+                                </div>
+                                <div class="stat-card">
+                                    <h3 id="totalRevenue">$0</h3>
+                                    <p>Total Revenue</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="charts-grid">
+                            <div class="chart-card">
+                                <h3>User Growth</h3>
+                                <canvas id="userGrowthChart"></canvas>
+                            </div>
+                            <div class="chart-card">
+                                <h3>Revenue Trends</h3>
+                                <canvas id="revenueChart"></canvas>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Users Section -->
+                    <section id="usersSection" class="admin-section hidden">
+                        <div class="section-header">
+                            <h2>User Management</h2>
+                            <div class="section-actions">
+                                <input type="text" id="userSearch" placeholder="Search users..." class="search-input">
+                                <select id="userRoleFilter" class="filter-select">
+                                    <option value="">All Roles</option>
+                                    <option value="user">User</option>
+                                    <option value="moderator">Moderator</option>
+                                    <option value="owner">Owner</option>
+                                    <option value="super_admin">Super Admin</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="data-table">
+                            <table id="usersTable">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Username</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th>Status</th>
+                                        <th>Joined</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="usersTableBody">
+                                    <!-- Users will be loaded here -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="pagination">
+                            <button id="prevPage" class="btn-secondary">Previous</button>
+                            <span id="pageInfo">Page 1 of 1</span>
+                            <button id="nextPage" class="btn-secondary">Next</button>
+                        </div>
+                    </section>
+
+                    <!-- Content Section -->
+                    <section id="contentSection" class="admin-section hidden">
+                        <div class="section-header">
+                            <h2>Content Moderation</h2>
+                            <div class="section-actions">
+                                <select id="contentTypeFilter" class="filter-select">
+                                    <option value="posts">Posts</option>
+                                    <option value="comments">Comments</option>
+                                    <option value="communities">Communities</option>
+                                </select>
+                                <select id="contentStatusFilter" class="filter-select">
+                                    <option value="">All Status</option>
+                                    <option value="pending">Pending Review</option>
+                                    <option value="approved">Approved</option>
+                                    <option value="rejected">Rejected</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="content-moderation">
+                            <div id="contentItems">
+                                <!-- Content items will be loaded here -->
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Analytics Section -->
+                    <section id="analyticsSection" class="admin-section hidden">
+                        <div class="section-header">
+                            <h2>Advanced Analytics</h2>
+                        </div>
+
+                        <div class="analytics-grid">
+                            <div class="analytics-card">
+                                <h3>Engagement Metrics</h3>
+                                <div class="metric">
+                                    <span class="metric-value" id="avgSessionDuration">0m</span>
+                                    <span class="metric-label">Avg Session Duration</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-value" id="bounceRate">0%</span>
+                                    <span class="metric-label">Bounce Rate</span>
+                                </div>
+                            </div>
+
+                            <div class="analytics-card">
+                                <h3>Content Performance</h3>
+                                <div class="metric">
+                                    <span class="metric-value" id="topContentType">Posts</span>
+                                    <span class="metric-label">Most Popular Content</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-value" id="avgEngagementRate">0%</span>
+                                    <span class="metric-label">Avg Engagement Rate</span>
+                                </div>
+                            </div>
+
+                            <div class="analytics-card">
+                                <h3>System Performance</h3>
+                                <div class="metric">
+                                    <span class="metric-value" id="apiResponseTime">0ms</span>
+                                    <span class="metric-label">Avg API Response Time</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-value" id="uptimePercentage">100%</span>
+                                    <span class="metric-label">System Uptime</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="charts-container">
+                            <div class="chart-card full-width">
+                                <h3>Traffic Overview</h3>
+                                <canvas id="trafficChart"></canvas>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- System Section -->
+                    <section id="systemSection" class="admin-section hidden">
+                        <div class="section-header">
+                            <h2>System Management</h2>
+                        </div>
+
+                        <div class="system-grid">
+                            <div class="system-card">
+                                <h3>Cache Management</h3>
+                                <div class="cache-stats">
+                                    <p>Session Cache: <span id="sessionCacheSize">0</span> entries</p>
+                                    <p>API Cache: <span id="apiCacheSize">0</span> entries</p>
+                                    <p>Query Cache: <span id="queryCacheSize">0</span> entries</p>
+                                </div>
+                                <div class="system-actions">
+                                    <button class="btn-secondary" id="clearCacheBtn">Clear All Cache</button>
+                                    <button class="btn-primary" id="refreshCacheBtn">Refresh Stats</button>
+                                </div>
+                            </div>
+
+                            <div class="system-card">
+                                <h3>WebSocket Connections</h3>
+                                <div class="ws-stats">
+                                    <p>Active Users: <span id="wsActiveUsers">0</span></p>
+                                    <p>Total Connections: <span id="wsTotalConnections">0</span></p>
+                                    <p>Active Connections: <span id="wsActiveConnections">0</span></p>
+                                </div>
+                                <div class="system-actions">
+                                    <button class="btn-secondary" id="broadcastTestBtn">Send Test Message</button>
+                                </div>
+                            </div>
+
+                            <div class="system-card">
+                                <h3>Database Status</h3>
+                                <div class="db-stats">
+                                    <p>Status: <span id="dbStatus" class="status-healthy">Healthy</span></p>
+                                    <p>Active Connections: <span id="dbConnections">0</span></p>
+                                    <p>Query Count: <span id="dbQueries">0</span></p>
+                                </div>
+                                <div class="system-actions">
+                                    <button class="btn-secondary" id="dbHealthCheckBtn">Health Check</button>
+                                    <button class="btn-primary" id="dbBackupBtn">Create Backup</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Security Section -->
+                    <section id="securitySection" class="admin-section hidden">
+                        <div class="section-header">
+                            <h2>Security Dashboard</h2>
+                        </div>
+
+                        <div class="security-grid">
+                            <div class="security-card">
+                                <h3>Recent Security Events</h3>
+                                <div id="securityEvents" class="events-list">
+                                    <!-- Security events will be loaded here -->
+                                </div>
+                            </div>
+
+                            <div class="security-card">
+                                <h3>Rate Limiting</h3>
+                                <div class="rate-limit-stats">
+                                    <p>Requests This Minute: <span id="rateLimitCurrent">0</span></p>
+                                    <p>Remaining: <span id="rateLimitRemaining">100</span></p>
+                                    <p>Reset In: <span id="rateLimitReset">60s</span></p>
+                                </div>
+                            </div>
+
+                            <div class="security-card">
+                                <h3>Failed Login Attempts</h3>
+                                <div id="failedLogins" class="failed-logins-list">
+                                    <!-- Failed login attempts will be loaded here -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="security-actions">
+                            <button class="btn-warning" id="enableMaintenanceBtn">Enable Maintenance Mode</button>
+                            <button class="btn-danger" id="emergencyShutdownBtn">Emergency Shutdown</button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modals -->
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h3>User Details</h3>
+            <div id="userDetails">
+                <!-- User details will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <div id="contentModal" class="modal">
+        <div class="modal-content large">
+            <span class="close">&times;</span>
+            <h3>Content Review</h3>
+            <div id="contentReview">
+                <!-- Content review will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/admin.js"></script>
+</body>
+</html>

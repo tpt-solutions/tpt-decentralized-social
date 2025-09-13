@@ -1,0 +1,362 @@
+/**
+ * GitHub Actions CI/CD Pipeline
+ * Automated testing, building, and deployment
+ */
+
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tpt_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Create test environment file
+      run: |
+        cat > .env.test << EOF
+        NODE_ENV=test
+        PORT=3002
+        DB_HOST=localhost
+        DB_PORT=5432
+        DB_NAME=tpt_test
+        DB_USER=postgres
+        DB_PASSWORD=postgres
+        JWT_SECRET=test_jwt_secret_key_for_ci_cd_pipeline
+        EOF
+
+    - name: Wait for PostgreSQL
+      run: |
+        until pg_isready -h localhost -p 5432; do
+          echo "Waiting for PostgreSQL..."
+          sleep 2
+        done
+        echo "PostgreSQL is ready!"
+
+    - name: Setup test database
+      run: |
+        psql -h localhost -U postgres -d tpt_test -c "
+          CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            email VARCHAR(255) UNIQUE NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            password_salt VARCHAR(255) NOT NULL,
+            username VARCHAR(100) UNIQUE NOT NULL,
+            first_name VARCHAR(100),
+            last_name VARCHAR(100),
+            role VARCHAR(50) DEFAULT 'user',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+
+          CREATE TABLE IF NOT EXISTS posts (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id),
+            title VARCHAR(500) NOT NULL,
+            content TEXT,
+            type VARCHAR(50) DEFAULT 'text',
+            status VARCHAR(50) DEFAULT 'published',
+            tags JSONB DEFAULT '[]',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+        "
+
+    - name: Run linting
+      run: npm run lint || echo "Linting failed, but continuing..."
+
+    - name: Run unit tests
+      run: npm run test:unit
+      env:
+        NODE_ENV: test
+
+    - name: Run integration tests
+      run: npm run test:integration
+      env:
+        NODE_ENV: test
+
+    - name: Generate coverage report
+      run: npm run test:coverage
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage/lcov.info
+        fail_ci_if_error: false
+
+  build:
+    name: Build Application
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18.x'
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Build application
+      run: npm run build || echo "No build script defined"
+
+    - name: Run security audit
+      run: npm audit --audit-level moderate
+
+    - name: Cache build artifacts
+      uses: actions/cache@v3
+      with:
+        path: |
+          node_modules
+          .next
+          dist
+        key: ${{ runner.os }}-build-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-build-
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment: staging
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18.x'
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Create staging environment file
+      run: |
+        cat > .env.staging << EOF
+        NODE_ENV=staging
+        PORT=3001
+        DB_HOST=${{ secrets.STAGING_DB_HOST }}
+        DB_PORT=5432
+        DB_NAME=${{ secrets.STAGING_DB_NAME }}
+        DB_USER=${{ secrets.STAGING_DB_USER }}
+        DB_PASSWORD=${{ secrets.STAGING_DB_PASSWORD }}
+        JWT_SECRET=${{ secrets.STAGING_JWT_SECRET }}
+        REDIS_HOST=${{ secrets.STAGING_REDIS_HOST }}
+        REDIS_PASSWORD=${{ secrets.STAGING_REDIS_PASSWORD }}
+        SMTP_HOST=${{ secrets.STAGING_SMTP_HOST }}
+        SMTP_USER=${{ secrets.STAGING_SMTP_USER }}
+        SMTP_PASSWORD=${{ secrets.STAGING_SMTP_PASSWORD }}
+        EOF
+
+    - name: Deploy to staging server
+      uses: appleboy/ssh-action@v1.0.0
+      with:
+        host: ${{ secrets.STAGING_HOST }}
+        username: ${{ secrets.STAGING_USER }}
+        key: ${{ secrets.STAGING_SSH_KEY }}
+        port: ${{ secrets.STAGING_PORT }}
+        script: |
+          cd /opt/tpt-social-network
+          git pull origin develop
+          cp .env.staging .env
+          npm ci
+          npm run build || echo "No build script"
+          pm2 restart tpt-staging || pm2 start server.js --name tpt-staging
+
+    - name: Health check
+      run: |
+        sleep 30
+        curl -f http://staging.example.com/health || exit 1
+
+    - name: Notify deployment
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        text: "Successfully deployed to staging"
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      if: success()
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment: production
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18.x'
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Create production environment file
+      run: |
+        cat > .env.production << EOF
+        NODE_ENV=production
+        PORT=3000
+        DB_HOST=${{ secrets.PROD_DB_HOST }}
+        DB_PORT=5432
+        DB_NAME=${{ secrets.PROD_DB_NAME }}
+        DB_USER=${{ secrets.PROD_DB_USER }}
+        DB_PASSWORD=${{ secrets.PROD_DB_PASSWORD }}
+        JWT_SECRET=${{ secrets.PROD_JWT_SECRET }}
+        REDIS_HOST=${{ secrets.PROD_REDIS_HOST }}
+        REDIS_PASSWORD=${{ secrets.PROD_REDIS_PASSWORD }}
+        SMTP_HOST=${{ secrets.PROD_SMTP_HOST }}
+        SMTP_USER=${{ secrets.PROD_SMTP_USER }}
+        SMTP_PASSWORD=${{ secrets.PROD_SMTP_PASSWORD }}
+        SENDGRID_API_KEY=${{ secrets.PROD_SENDGRID_API_KEY }}
+        STRIPE_SECRET_KEY=${{ secrets.PROD_STRIPE_SECRET_KEY }}
+        EOF
+
+    - name: Backup production database
+      uses: appleboy/ssh-action@v1.0.0
+      with:
+        host: ${{ secrets.PROD_HOST }}
+        username: ${{ secrets.PROD_USER }}
+        key: ${{ secrets.PROD_SSH_KEY }}
+        port: ${{ secrets.PROD_PORT }}
+        script: |
+          cd /opt/tpt-social-network
+          TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+          pg_dump -h $DB_HOST -U $DB_USER -d $DB_NAME > backup_$TIMESTAMP.sql
+
+    - name: Deploy to production server
+      uses: appleboy/ssh-action@v1.0.0
+      with:
+        host: ${{ secrets.PROD_HOST }}
+        username: ${{ secrets.PROD_USER }}
+        key: ${{ secrets.PROD_SSH_KEY }}
+        port: ${{ secrets.PROD_PORT }}
+        script: |
+          cd /opt/tpt-social-network
+          git pull origin main
+          cp .env.production .env
+          npm ci --production
+          npm run build || echo "No build script"
+          pm2 restart tpt-production || pm2 start server.js --name tpt-production
+
+    - name: Health check
+      run: |
+        sleep 60
+        curl -f https://api.tpt-social.com/health || exit 1
+        curl -f https://api.tpt-social.com/health/detailed || exit 1
+
+    - name: Performance test
+      run: |
+        npm install -g artillery
+        artillery quick --count 50 --num 10 https://api.tpt-social.com/health
+
+    - name: Notify deployment
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        text: "Successfully deployed to production"
+        fields: repo,message,commit,author,action,eventName,ref,workflow
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      if: success()
+
+    - name: Rollback on failure
+      uses: appleboy/ssh-action@v1.0.0
+      with:
+        host: ${{ secrets.PROD_HOST }}
+        username: ${{ secrets.PROD_USER }}
+        key: ${{ secrets.PROD_SSH_KEY }}
+        port: ${{ secrets.PROD_PORT }}
+        script: |
+          cd /opt/tpt-social-network
+          git checkout HEAD~1
+          pm2 restart tpt-production
+      if: failure()
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+
+    - name: Upload Trivy scan results to GitHub Security tab
+      uses: github/codeql-action/upload-sarif@v2
+      if: always()
+      with:
+        sarif_file: 'trivy-results.sarif'
+
+    - name: Run npm audit
+      run: npm audit --audit-level high
+
+  cleanup:
+    name: Cleanup
+    runs-on: ubuntu-latest
+    needs: [test, build]
+    if: always()
+
+    steps:
+    - name: Cleanup cache
+      run: |
+        echo "Cleaning up cache and temporary files"
+        # Add cleanup commands here

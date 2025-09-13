@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - TPT Decentralized Social Network</title>
+    <meta name="description" content="Your personal dashboard on TPT Social">
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="nav-container">
+                <h1>TPT Social</h1>
+                <div class="nav-links">
+                    <a href="#feed">Feed</a>
+                    <a href="#profile">Profile</a>
+                    <a href="#messages">Messages</a>
+                    <a href="#settings">Settings</a>
+                    <button id="logoutBtn" class="btn-secondary">Logout</button>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="dashboard">
+        <div class="container">
+            <div class="dashboard-grid">
+                <!-- Sidebar -->
+                <aside class="dashboard-sidebar">
+                    <div class="user-info">
+                        <div class="avatar">
+                            <img id="userAvatar" src="/static/images/default-avatar.png" alt="User Avatar">
+                        </div>
+                        <h3 id="userName">Loading...</h3>
+                        <p id="userEmail">Loading...</p>
+                        <div class="user-stats">
+                            <div class="stat">
+                                <span class="stat-number" id="postsCount">0</span>
+                                <span class="stat-label">Posts</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-number" id="followersCount">0</span>
+                                <span class="stat-label">Followers</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-number" id="followingCount">0</span>
+                                <span class="stat-label">Following</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <nav class="sidebar-nav">
+                        <a href="#feed" class="nav-item active" data-section="feed">
+                            <span class="nav-icon">📱</span>
+                            Feed
+                        </a>
+                        <a href="#profile" class="nav-item" data-section="profile">
+                            <span class="nav-icon">👤</span>
+                            Profile
+                        </a>
+                        <a href="#messages" class="nav-item" data-section="messages">
+                            <span class="nav-icon">💬</span>
+                            Messages
+                        </a>
+                        <a href="#communities" class="nav-item" data-section="communities">
+                            <span class="nav-icon">👥</span>
+                            Communities
+                        </a>
+                        <a href="#analytics" class="nav-item" data-section="analytics">
+                            <span class="nav-icon">📊</span>
+                            Analytics
+                        </a>
+                        <a href="#settings" class="nav-item" data-section="settings">
+                            <span class="nav-icon">⚙️</span>
+                            Settings
+                        </a>
+                    </nav>
+
+                    <div class="subscription-info">
+                        <h4>Current Plan</h4>
+                        <p id="currentPlan">Basic Plan</p>
+                        <button class="btn-primary" id="upgradeBtn">Upgrade</button>
+                    </div>
+                </aside>
+
+                <!-- Main Content -->
+                <div class="dashboard-main">
+                    <!-- Feed Section -->
+                    <section id="feedSection" class="content-section active">
+                        <div class="section-header">
+                            <h2>Feed</h2>
+                            <button class="btn-primary" id="newPostBtn">New Post</button>
+                        </div>
+
+                        <!-- New Post Form -->
+                        <div id="newPostForm" class="post-form hidden">
+                            <div class="form-group">
+                                <textarea id="postContent" placeholder="What's on your mind?" rows="4"></textarea>
+                            </div>
+                            <div class="form-actions">
+                                <div class="form-options">
+                                    <label>
+                                        <input type="checkbox" id="isPublicPost"> Public post
+                                    </label>
+                                    <button class="btn-secondary" id="addMediaBtn">Add Media</button>
+                                </div>
+                                <div class="form-buttons">
+                                    <button class="btn-secondary" id="cancelPostBtn">Cancel</button>
+                                    <button class="btn-primary" id="submitPostBtn">Post</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Posts Feed -->
+                        <div id="postsFeed" class="posts-feed">
+                            <!-- Posts will be loaded here -->
+                        </div>
+                    </section>
+
+                    <!-- Profile Section -->
+                    <section id="profileSection" class="content-section hidden">
+                        <div class="section-header">
+                            <h2>Profile</h2>
+                            <button class="btn-secondary" id="editProfileBtn">Edit Profile</button>
+                        </div>
+
+                        <div class="profile-content">
+                            <div class="profile-avatar">
+                                <img id="profileAvatar" src="/static/images/default-avatar.png" alt="Profile Avatar">
+                                <button class="btn-secondary" id="changeAvatarBtn">Change Avatar</button>
+                            </div>
+
+                            <div class="profile-details">
+                                <div class="form-group">
+                                    <label for="profileUsername">Username</label>
+                                    <input type="text" id="profileUsername" readonly>
+                                </div>
+                                <div class="form-group">
+                                    <label for="profileEmail">Email</label>
+                                    <input type="email" id="profileEmail" readonly>
+                                </div>
+                                <div class="form-group">
+                                    <label for="profileBio">Bio</label>
+                                    <textarea id="profileBio" rows="4" readonly></textarea>
+                                </div>
+                                <div class="form-group">
+                                    <label for="profileWebsite">Website</label>
+                                    <input type="url" id="profileWebsite" readonly>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Messages Section -->
+                    <section id="messagesSection" class="content-section hidden">
+                        <div class="section-header">
+                            <h2>Messages</h2>
+                            <button class="btn-primary" id="newMessageBtn">New Message</button>
+                        </div>
+
+                        <div class="messages-container">
+                            <div class="conversations-list">
+                                <h3>Conversations</h3>
+                                <div id="conversationsList">
+                                    <!-- Conversations will be loaded here -->
+                                </div>
+                            </div>
+                            <div class="message-thread">
+                                <div id="messageThread">
+                                    <!-- Messages will be loaded here -->
+                                </div>
+                                <div class="message-input">
+                                    <textarea id="messageInput" placeholder="Type your message..." rows="3"></textarea>
+                                    <button class="btn-primary" id="sendMessageBtn">Send</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Communities Section -->
+                    <section id="communitiesSection" class="content-section hidden">
+                        <div class="section-header">
+                            <h2>Communities</h2>
+                            <button class="btn-primary" id="createCommunityBtn">Create Community</button>
+                        </div>
+
+                        <div class="communities-grid">
+                            <!-- Communities will be loaded here -->
+                        </div>
+                    </section>
+
+                    <!-- Analytics Section -->
+                    <section id="analyticsSection" class="content-section hidden">
+                        <div class="section-header">
+                            <h2>Analytics</h2>
+                        </div>
+
+                        <div class="analytics-grid">
+                            <div class="analytics-card">
+                                <h3>Post Engagement</h3>
+                                <div class="metric">
+                                    <span class="metric-value" id="totalViews">0</span>
+                                    <span class="metric-label">Total Views</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-value" id="totalLikes">0</span>
+                                    <span class="metric-label">Total Likes</span>
+                                </div>
+                            </div>
+
+                            <div class="analytics-card">
+                                <h3>Growth</h3>
+                                <div class="metric">
+                                    <span class="metric-value" id="newFollowers">0</span>
+                                    <span class="metric-label">New Followers (30d)</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric-value" id="engagementRate">0%</span>
+                                    <span class="metric-label">Engagement Rate</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Settings Section -->
+                    <section id="settingsSection" class="content-section hidden">
+                        <div class="section-header">
+                            <h2>Settings</h2>
+                        </div>
+
+                        <div class="settings-tabs">
+                            <button class="tab-btn active" data-tab="privacy">Privacy</button>
+                            <button class="tab-btn" data-tab="security">Security</button>
+                            <button class="tab-btn" data-tab="notifications">Notifications</button>
+                            <button class="tab-btn" data-tab="billing">Billing</button>
+                        </div>
+
+                        <div class="settings-content">
+                            <!-- Privacy Settings -->
+                            <div id="privacyTab" class="settings-tab active">
+                                <h3>Privacy Settings</h3>
+                                <div class="setting-item">
+                                    <label>
+                                        <input type="checkbox" id="profileVisibility">
+                                        Public profile
+                                    </label>
+                                </div>
+                                <div class="setting-item">
+                                    <label>
+                                        <input type="checkbox" id="showOnlineStatus">
+                                        Show online status
+                                    </label>
+                                </div>
+                                <div class="setting-item">
+                                    <label>
+                                        <input type="checkbox" id="allowMessages">
+                                        Allow messages from non-followers
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Security Settings -->
+                            <div id="securityTab" class="settings-tab hidden">
+                                <h3>Security Settings</h3>
+                                <div class="setting-item">
+                                    <button class="btn-secondary" id="changePasswordBtn">Change Password</button>
+                                </div>
+                                <div class="setting-item">
+                                    <button class="btn-secondary" id="downloadKeysBtn">Download Private Keys</button>
+                                </div>
+                                <div class="setting-item">
+                                    <button class="btn-danger" id="deleteAccountBtn">Delete Account</button>
+                                </div>
+                            </div>
+
+                            <!-- Notification Settings -->
+                            <div id="notificationsTab" class="settings-tab hidden">
+                                <h3>Notification Settings</h3>
+                                <div class="setting-item">
+                                    <label>
+                                        <input type="checkbox" id="emailNotifications" checked>
+                                        Email notifications
+                                    </label>
+                                </div>
+                                <div class="setting-item">
+                                    <label>
+                                        <input type="checkbox" id="pushNotifications">
+                                        Push notifications
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Billing Settings -->
+                            <div id="billingTab" class="settings-tab hidden">
+                                <h3>Billing Settings</h3>
+                                <div class="billing-info">
+                                    <p><strong>Current Plan:</strong> <span id="billingPlan">Basic</span></p>
+                                    <p><strong>Next Billing:</strong> <span id="nextBilling">Jan 1, 2025</span></p>
+                                </div>
+                                <button class="btn-primary" id="manageBillingBtn">Manage Billing</button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
