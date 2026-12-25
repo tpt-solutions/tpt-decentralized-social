@@ -7,6 +7,7 @@ const express = require('express');
 const path = require('path');
 const authRoutes = require('./routes/auth');
 const postsRoutes = require('./routes/posts');
+const adminRoutes = require('./routes/admin');
 const { corsHeaders } = require('./utils/auth');
 
 const app = express();
@@ -28,6 +29,11 @@ app.use(express.json());
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postsRoutes);
+app.use('/api/admin', adminRoutes);
+
+// Machine-readable API description (see docs/openapi.json)
+const openapiSpec = require('./docs/openapi.json');
+app.get('/api/openapi.json', (req, res) => res.status(200).json(openapiSpec));
 
 // Malformed JSON and other body-parser errors
 app.use((err, req, res, next) => {

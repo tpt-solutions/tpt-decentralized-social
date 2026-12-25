@@ -1,0 +1,297 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TPT Decentralized Social Network API",
+    "version": "1.0.0",
+    "description": "Authenticate with `Authorization: Bearer <token>`. Tokens come from login and are tied to a server-side session that ends on logout, after 30 minutes without activity (SESSION_IDLE_MINUTES), or after 24 hours."
+  },
+  "servers": [{ "url": "/" }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" } },
+        "required": ["error"]
+      },
+      "Message": {
+        "type": "object",
+        "properties": { "message": { "type": "string" } },
+        "required": ["message"]
+      },
+      "Credentials": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string" },
+          "code": { "type": "string", "description": "Six-digit authenticator code, or a recovery code, when MFA is enabled" }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "token": { "type": "string" },
+          "userId": { "type": "integer" },
+          "publicKey": { "type": "string" }
+        }
+      },
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "user_id": { "type": "integer" },
+          "author_name": { "type": "string" },
+          "content": { "type": "string" },
+          "content_hash": { "type": "string", "description": "SHA-256 of content (hex). Content cannot be changed after creation." },
+          "is_public": { "type": "boolean" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "email": { "type": "string" },
+          "username": { "type": "string" },
+          "role": { "type": "string", "enum": ["user", "admin"] },
+          "email_verified": { "type": "boolean" },
+          "public_key": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/register": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Create an account. A verification email is sent; no token is issued until it is confirmed.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["email", "password", "username"],
+            "properties": {
+              "email": { "type": "string", "format": "email" },
+              "password": { "type": "string", "minLength": 8 },
+              "username": { "type": "string", "pattern": "^[A-Za-z0-9_]{3,30}$" }
+            }
+          } } }
+        },
+        "responses": {
+          "201": { "description": "Account created", "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": {
+              "userId": { "type": "integer" },
+              "publicKey": { "type": "string" },
+              "emailVerificationRequired": { "type": "boolean" },
+              "message": { "type": "string" }
+            }
+          } } } },
+          "400": { "description": "Invalid input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "Email or username already in use", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/auth/verify-email": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Confirm an email address with the emailed token. Single use, valid for 24 hours.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["token"], "properties": { "token": { "type": "string" } }
+        } } } },
+        "responses": {
+          "200": { "description": "Verified", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Invalid, used or expired link", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/auth/resend-verification": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Send a new verification link. Gives the same answer whether or not an unverified account exists. Rate limited.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } }
+        } } } },
+        "responses": {
+          "200": { "description": "Request accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Invalid email", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "429": { "description": "Too many requests" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Log in and start a session. Verified email required; a second factor is required when MFA is enabled. Rate limited to 5 attempts per 15 minutes per IP and email.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } } },
+        "responses": {
+          "200": { "description": "Logged in", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
+          "401": { "description": "Invalid credentials, or a missing or wrong MFA code (mfaRequired is true)" },
+          "403": { "description": "Email not verified", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "429": { "description": "Too many attempts" }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": ["auth"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "End the current session. Other sessions are unaffected.",
+        "responses": {
+          "200": { "description": "Logged out", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": ["auth"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "The signed-in user's profile",
+        "responses": {
+          "200": { "description": "Profile", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } },
+          "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/auth/forgot-password": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Request a password reset link (valid one hour). Same answer for every address. Rate limited.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } }
+        } } } },
+        "responses": {
+          "200": { "description": "Request accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Invalid email" },
+          "429": { "description": "Too many requests" }
+        }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "Set a new password with the emailed token. Single use. Ends every existing session for the account.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["token", "password"],
+          "properties": { "token": { "type": "string" }, "password": { "type": "string", "minLength": 8 } }
+        } } } },
+        "responses": {
+          "200": { "description": "Password changed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Invalid, used or expired token, or weak password" }
+        }
+      }
+    },
+    "/api/auth/mfa/setup": {
+      "post": {
+        "tags": ["mfa"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Create an MFA secret. MFA is not active until confirmed with /mfa/enable.",
+        "responses": {
+          "200": { "description": "Secret and authenticator URI", "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": { "secret": { "type": "string" }, "otpauthUri": { "type": "string" }, "message": { "type": "string" } }
+          } } } },
+          "409": { "description": "MFA already enabled" }
+        }
+      }
+    },
+    "/api/auth/mfa/enable": {
+      "post": {
+        "tags": ["mfa"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Turn MFA on after confirming an authenticator code. Returns recovery codes once.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } }
+        } } } },
+        "responses": {
+          "200": { "description": "MFA enabled", "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": { "message": { "type": "string" }, "recoveryCodes": { "type": "array", "items": { "type": "string" } } }
+          } } } },
+          "400": { "description": "Setup not run, or invalid code" },
+          "409": { "description": "MFA already enabled" }
+        }
+      }
+    },
+    "/api/auth/mfa/disable": {
+      "post": {
+        "tags": ["mfa"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Turn MFA off. Needs a current authenticator code or an unused recovery code.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } }
+        } } } },
+        "responses": {
+          "200": { "description": "MFA disabled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Message" } } } },
+          "400": { "description": "Invalid code" },
+          "409": { "description": "MFA is not enabled" }
+        }
+      }
+    },
+    "/api/posts": {
+      "get": {
+        "tags": ["posts"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Your own posts plus public posts from everyone, newest first (up to 50)",
+        "responses": {
+          "200": { "description": "Posts", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Post" } } } } },
+          "401": { "description": "No live session" }
+        }
+      },
+      "post": {
+        "tags": ["posts"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Create a post. Its content is fixed once created.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["content"],
+          "properties": {
+            "content": { "type": "string", "minLength": 1, "maxLength": 5000 },
+            "isPublic": { "type": "boolean", "default": false },
+            "tags": { "type": "array", "maxItems": 10, "items": { "type": "string" } }
+          }
+        } } } },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Post" } } } },
+          "400": { "description": "Invalid input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List users. Requires the users:read permission (role admin).",
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 100 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0, "minimum": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Users", "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": {
+              "users": { "type": "array", "items": { "$ref": "#/components/schemas/User" } },
+              "limit": { "type": "integer" },
+              "offset": { "type": "integer" }
+            }
+          } } } },
+          "401": { "description": "No live session" },
+          "403": { "description": "Insufficient permissions", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": ["meta"],
+        "summary": "This document",
+        "responses": { "200": { "description": "OpenAPI 3.0 document" } }
+      }
+    }
+  }
+}
