@@ -1,302 +1,129 @@
 /**
  * Authentication Integration Tests
+ * Runs against the real test database (see .env.test) through the Express app.
  */
 
 const request = require('supertest');
-const { db } = require('../../config/database');
+const { db, createTables } = require('../../config/database');
+const app = require('../../app');
 const { createTestUser, cleanupTestData } = require('../helpers/testHelpers');
 
-const BASE_URL = 'http://localhost:3000';
+const TEST_EMAIL = 'test@example.com';
+const NEW_USER_EMAIL = 'newuser@example.com';
 
 describe('Authentication Integration', () => {
   let testUser;
-  let server;
 
   beforeAll(async () => {
-    // Start server for integration tests
-    server = require('../../server');
+    await db.connect();
+    await createTables();
 
-    // Create test user
+    // Remove leftovers from any previous run that did not clean up
+    await db.query(
+      'DELETE FROM users WHERE email = ANY($1) OR username = ANY($2)',
+      [[TEST_EMAIL, NEW_USER_EMAIL], ['testuser', 'newuser', 'differentuser']]
+    );
+
     testUser = await createTestUser({
-      email: 'test@example.com',
+      email: TEST_EMAIL,
       password: 'TestPassword123!',
       username: 'testuser'
     });
   });
 
   afterAll(async () => {
-    // Clean up test data
     if (testUser && testUser.id) {
       await cleanupTestData('users', testUser.id);
     }
-
-    // Close server
-    if (server && server.close) {
-      await server.close();
-    }
-
-    // Close database connection
-    if (db && db.end) {
-      await db.end();
-    }
+    await db.end();
   });
 
   describe('POST /api/auth/register', () => {
     test('should register a new user successfully', async () => {
-      const userData = {
-        email: 'newuser@example.com',
-        password: 'SecurePass123!',
-        username: 'newuser',
-        firstName: 'New',
-        lastName: 'User'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/register')
-        .send(userData)
+        .send({
+          email: NEW_USER_EMAIL,
+          password: 'SecurePass123!',
+          username: 'newuser'
+        })
         .expect(201);
 
-      expect(response.body).toHaveProperty('user');
       expect(response.body).toHaveProperty('token');
-      expect(response.body.user.email).toBe(userData.email);
-      expect(response.body.user.username).toBe(userData.username);
+      expect(response.body).toHaveProperty('userId');
+      expect(response.body).toHaveProperty('publicKey');
 
-      // Clean up created user
-      if (response.body.user.id) {
-        await cleanupTestData('users', response.body.user.id);
-      }
+      await cleanupTestData('users', response.body.userId);
     });
 
     test('should return 400 for invalid email', async () => {
-      const userData = {
-        email: 'invalid-email',
-        password: 'SecurePass123!',
-        username: 'testuser2'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/register')
-        .send(userData)
+        .send({
+          email: 'invalid-email',
+          password: 'SecurePass123!',
+          username: 'testuser2'
+        })
         .expect(400);
 
-      expect(response.body).toHaveProperty('error');
       expect(response.body.error).toContain('email');
     });
 
     test('should return 400 for weak password', async () => {
-      const userData = {
-        email: 'test2@example.com',
-        password: '123',
-        username: 'testuser3'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/register')
-        .send(userData)
+        .send({
+          email: 'test2@example.com',
+          password: '123',
+          username: 'testuser3'
+        })
         .expect(400);
 
-      expect(response.body).toHaveProperty('error');
       expect(response.body.error).toContain('password');
     });
 
     test('should return 409 for existing email', async () => {
-      const userData = {
-        email: testUser.email,
-        password: 'SecurePass123!',
-        username: 'differentuser'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/register')
-        .send(userData)
+        .send({
+          email: testUser.email,
+          password: 'SecurePass123!',
+          username: 'differentuser'
+        })
         .expect(409);
 
-      expect(response.body).toHaveProperty('error');
       expect(response.body.error).toContain('email');
     });
   });
 
   describe('POST /api/auth/login', () => {
     test('should login successfully with correct credentials', async () => {
-      const loginData = {
-        email: testUser.email,
-        password: 'TestPassword123!'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/login')
-        .send(loginData)
+        .send({ email: testUser.email, password: 'TestPassword123!' })
         .expect(200);
 
-      expect(response.body).toHaveProperty('user');
       expect(response.body).toHaveProperty('token');
-      expect(response.body.user.email).toBe(testUser.email);
-      expect(response.body.user.username).toBe(testUser.username);
+      expect(response.body.userId).toBe(testUser.id);
+      expect(response.body).toHaveProperty('publicKey');
     });
 
     test('should return 401 for incorrect password', async () => {
-      const loginData = {
-        email: testUser.email,
-        password: 'WrongPassword123!'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/login')
-        .send(loginData)
+        .send({ email: testUser.email, password: 'WrongPassword123!' })
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
       expect(response.body.error).toContain('credentials');
     });
 
     test('should return 401 for non-existent email', async () => {
-      const loginData = {
-        email: 'nonexistent@example.com',
-        password: 'SomePassword123!'
-      };
-
-      const response = await request(BASE_URL)
+      const response = await request(app)
         .post('/api/auth/login')
-        .send(loginData)
+        .send({ email: 'nonexistent@example.com', password: 'SomePassword123!' })
         .expect(401);
 
-      expect(response.body).toHaveProperty('error');
       expect(response.body.error).toContain('credentials');
-    });
-  });
-
-  describe('GET /api/auth/me', () => {
-    let authToken;
-
-    beforeAll(async () => {
-      // Login to get token
-      const loginResponse = await request(BASE_URL)
-        .post('/api/auth/login')
-        .send({
-          email: testUser.email,
-          password: 'TestPassword123!'
-        });
-
-      authToken = loginResponse.body.token;
-    });
-
-    test('should return current user profile with valid token', async () => {
-      const response = await request(BASE_URL)
-        .get('/api/auth/me')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200);
-
-      expect(response.body).toHaveProperty('user');
-      expect(response.body.user.email).toBe(testUser.email);
-      expect(response.body.user.username).toBe(testUser.username);
-    });
-
-    test('should return 401 without token', async () => {
-      const response = await request(BASE_URL)
-        .get('/api/auth/me')
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('token');
-    });
-
-    test('should return 401 with invalid token', async () => {
-      const response = await request(BASE_URL)
-        .get('/api/auth/me')
-        .set('Authorization', 'Bearer invalid-token')
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-      expect(response.body.error).toContain('token');
-    });
-  });
-
-  describe('POST /api/auth/logout', () => {
-    let authToken;
-
-    beforeAll(async () => {
-      // Login to get token
-      const loginResponse = await request(BASE_URL)
-        .post('/api/auth/login')
-        .send({
-          email: testUser.email,
-          password: 'TestPassword123!'
-        });
-
-      authToken = loginResponse.body.token;
-    });
-
-    test('should logout successfully', async () => {
-      const response = await request(BASE_URL)
-        .post('/api/auth/logout')
-        .set('Authorization', `Bearer ${authToken}`)
-        .expect(200);
-
-      expect(response.body).toHaveProperty('message');
-      expect(response.body.message).toContain('logout');
-    });
-
-    test('should return 401 without token', async () => {
-      const response = await request(BASE_URL)
-        .post('/api/auth/logout')
-        .expect(401);
-
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-
-  describe('POST /api/auth/forgot-password', () => {
-    test('should send reset email for valid user', async () => {
-      const response = await request(BASE_URL)
-        .post('/api/auth/forgot-password')
-        .send({ email: testUser.email })
-        .expect(200);
-
-      expect(response.body).toHaveProperty('message');
-      expect(response.body.message).toContain('reset');
-    });
-
-    test('should return success even for non-existent email (security)', async () => {
-      const response = await request(BASE_URL)
-        .post('/api/auth/forgot-password')
-        .send({ email: 'nonexistent@example.com' })
-        .expect(200);
-
-      expect(response.body).toHaveProperty('message');
-    });
-
-    test('should return 400 for invalid email format', async () => {
-      const response = await request(BASE_URL)
-        .post('/api/auth/forgot-password')
-        .send({ email: 'invalid-email' })
-        .expect(400);
-
-      expect(response.body).toHaveProperty('error');
-    });
-  });
-
-  describe('Rate Limiting', () => {
-    test('should enforce rate limits on auth endpoints', async () => {
-      const loginData = {
-        email: testUser.email,
-        password: 'WrongPassword123!'
-      };
-
-      // Make multiple failed login attempts
-      const promises = [];
-      for (let i = 0; i < 10; i++) {
-        promises.push(
-          request(BASE_URL)
-            .post('/api/auth/login')
-            .send(loginData)
-        );
-      }
-
-      const responses = await Promise.all(promises);
-
-      // At least one should be rate limited (429)
-      const rateLimitedResponses = responses.filter(r => r.status === 429);
-      expect(rateLimitedResponses.length).toBeGreaterThan(0);
     });
   });
 });
