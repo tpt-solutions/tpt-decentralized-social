@@ -85,6 +85,9 @@ async function createTables() {
     // Existing accounts default to verified; new registrations set FALSE explicitly
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT TRUE`,
     // Multi-factor authentication (TOTP). The secret is encrypted with ENCRYPTION_KEY.
+    // Payments (Stripe). Webhook upserts key on the Stripe subscription id.
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id VARCHAR(255)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS subscriptions_stripe_subscription_id_key ON subscriptions (stripe_subscription_id)`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret_encrypted TEXT`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_last_step BIGINT`,
