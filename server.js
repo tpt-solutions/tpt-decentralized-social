@@ -2,7 +2,7 @@ require('dotenv').config();
 
 const http = require('http');
 
-const { db, createTables } = require('./config/database');
+const { db, createClient, createTables } = require('./config/database');
 const app = require('./app');
 
 // Server configuration
@@ -28,9 +28,12 @@ async function startServer() {
     const { readCryptoConfig, createRpcClient, startWatcher } = require('./utils/chainWatcher');
     const chain = readCryptoConfig();
     if (chain && chain.rpcUrl) {
+      // The watcher gets its own connection so its transactions stay separate from requests
+      const watcherDb = createClient();
+      await watcherDb.connect();
       startWatcher({
         rpc: createRpcClient({ url: chain.rpcUrl }),
-        db,
+        db: watcherDb,
         config: chain,
         intervalMs: parseInt(process.env.CRYPTO_SCAN_INTERVAL_MS, 10) || 30000
       });

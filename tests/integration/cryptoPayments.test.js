@@ -405,4 +405,65 @@ describe('Crypto payments', () => {
     const left = await db.query('SELECT 1 FROM crypto_intents WHERE user_id = $1', [user.id]);
     expect(left.rows).toHaveLength(0);
   });
+  test('a crash during settlement rolls back and the next scan grants the payment once', async () => {
+    const user = await makeUser('crash');
+    const payer = randomAddress();
+    const created = await startPurchase(user, 'basic', payer);
+    const logs = [transferLog({ payer, amount: 9990000n, block: 600 })];
+
+    const original = db.query.bind(db);
+    let armed = true;
+    const spy = jest.spyOn(db, 'query').mockImplementation((text, params) => {
+      if (armed && typeof text === 'string' && text.includes('INSERT INTO subscriptions')) {
+        armed = false;
+        return Promise.reject(new Error('simulated crash'));
+      }
+      return original(text, params);
+    });
+    try {
+      await expect(scanOnce({ rpc: fakeChain({ logs }), db, config })).rejects.toThrow('simulated crash');
+    } finally {
+      spy.mockRestore();
+    }
+
+    // Nothing half-written: no transfer record, no paid purchase, no period
+    expect((await db.query('SELECT 1 FROM crypto_transfers WHERE payer_address = $1', [payer])).rows).toHaveLength(0);
+    expect((await db.query('SELECT status FROM crypto_intents WHERE id = $1', [created.body.id])).rows[0].status).toBe('pending');
+    expect((await db.query('SELECT 1 FROM subscriptions WHERE user_id = $1', [user.id])).rows).toHaveLength(0);
+
+    // The scan position did not advance, so the retry picks the transfer up
+    const retry = await scanOnce({ rpc: fakeChain({ logs }), db, config });
+    expect(retry.matched).toBe(1);
+    expect((await db.query('SELECT status FROM crypto_intents WHERE id = $1', [created.body.id])).rows[0].status).toBe('paid');
+  });
+
+  describe('unmatched transfers (admin)', () => {
+    test('are listed for payments:read and hidden from everyone else', async () => {
+      const admin = await createTestUser({
+        email: 'crypto-admin@example.com', password: 'AdminPass123!', username: 'cryptouadmin', role: 'admin'
+      });
+      const adminToken = await issueSession({ userId: admin.id, email: admin.email });
+      const user = await makeUser('listed');
+      const payer = randomAddress();
+      await startPurchase(user, 'pro', payer);
+      await scanOnce({
+        rpc: fakeChain({ logs: [transferLog({ payer, amount: 1n, block: 700 })] }),
+        db,
+        config
+      });
+
+      const plain = await request(app)
+        .get('/api/admin/crypto/unmatched')
+        .set('Authorization', `Bearer ${user.token}`);
+      expect(plain.status).toBe(403);
+
+      const res = await request(app)
+        .get('/api/admin/crypto/unmatched')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.transfers.some(t => t.payer_address === payer && t.amount_units === '1')).toBe(true);
+
+      await db.query('DELETE FROM users WHERE id = $1', [admin.id]);
+    });
+  });
 });

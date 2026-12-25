@@ -29,6 +29,26 @@ router.get('/users', requirePermission('users:read'), async (req, res) => {
   }
 });
 
+// GET /api/admin/crypto/unmatched?limit=50&offset=0
+// Transfers to the merchant address that did not match a purchase (wrong amount, wrong
+// payer, expired quote). Each needs a manual look before anything is refunded.
+router.get('/crypto/unmatched', requirePermission('payments:read'), async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), MAX_PAGE_SIZE);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  try {
+    const result = await db.query(
+      `SELECT id, block_number, payer_address, amount_units, seen_at
+       FROM crypto_transfers WHERE intent_id IS NULL
+       ORDER BY block_number DESC LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    );
+    return res.status(200).json({ transfers: result.rows, limit, offset });
+  } catch (err) {
+    console.error('Failed to list unmatched transfers:', err);
+    return res.status(500).json({ error: 'Failed to list unmatched transfers' });
+  }
+});
+
 // GET /api/admin/analytics - aggregate counts only; no per-user data is returned
 router.get('/analytics', requirePermission('users:read'), async (req, res) => {
   try {

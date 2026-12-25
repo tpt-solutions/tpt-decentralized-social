@@ -211,21 +211,19 @@ router.post('/crypto/intents', async (req, res) => {
   }
 
   try {
-    const pending = await db.query(
-      `SELECT COUNT(*)::int AS n FROM crypto_intents
-       WHERE user_id = $1 AND status = 'pending' AND expires_at > NOW()`,
-      [req.user.userId]
-    );
-    if (pending.rows[0].n >= MAX_PENDING_INTENTS) {
-      return res.status(429).json({ error: 'You have too many unpaid purchases open. Wait for them to expire or complete one.' });
-    }
-
+    // The cap check and the insert are one statement, so the count cannot be stale
     const result = await db.query(
       `INSERT INTO crypto_intents (user_id, plan, payer_address, amount_units, expires_at)
-       VALUES ($1, $2, $3, $4, NOW() + ($5 || ' minutes')::interval)
+       SELECT $1, $2, $3, $4, NOW() + ($5 || ' minutes')::interval
+       WHERE (SELECT COUNT(*) FROM crypto_intents
+              WHERE user_id = $1 AND status = 'pending' AND expires_at > NOW()) < $6
        RETURNING id, plan, amount_units, expires_at`,
-      [req.user.userId, plan, payerAddress.toLowerCase(), config.usdcUnits.toString(), String(INTENT_TTL_MINUTES)]
+      [req.user.userId, plan, payerAddress.toLowerCase(), config.usdcUnits.toString(),
+       String(INTENT_TTL_MINUTES), MAX_PENDING_INTENTS]
     );
+    if (result.rows.length === 0) {
+      return res.status(429).json({ error: 'You have too many unpaid purchases open. Wait for them to expire or complete one.' });
+    }
     const row = result.rows[0];
     return res.status(201).json({
       id: row.id,

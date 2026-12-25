@@ -149,17 +149,28 @@ async function scanOnce({ rpc, db, config, maxBlocks = 500 }) {
     const payer = topicToAddress(log.topics[1]);
     const amount = BigInt(log.data);
 
-    const recorded = await db.query(
-      `INSERT INTO crypto_transfers (id, block_number, payer_address, amount_units)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING id`,
-      [id, parseInt(log.blockNumber, 16), payer, amount.toString()]
-    );
-    if (recorded.rows.length === 0) continue; // already seen on an earlier scan
-    transfers++;
-
-    if (await matchTransfer(db, { id, payer, amount, txHash: log.transactionHash })) matched++;
+    // Record and match in one transaction: if anything fails, neither happens, and the
+    // transfer is picked up again on the next scan.
+    await db.query('BEGIN');
+    try {
+      const recorded = await db.query(
+        `INSERT INTO crypto_transfers (id, block_number, payer_address, amount_units)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [id, parseInt(log.blockNumber, 16), payer, amount.toString()]
+      );
+      if (recorded.rows.length === 0) {
+        await db.query('COMMIT'); // already seen on an earlier scan
+        continue;
+      }
+      transfers++;
+      if (await matchTransfer(db, { id, payer, amount, txHash: log.transactionHash })) matched++;
+      await db.query('COMMIT');
+    } catch (err) {
+      await db.query('ROLLBACK');
+      throw err;
+    }
   }
 
   await db.query(

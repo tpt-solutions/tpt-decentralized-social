@@ -143,6 +143,8 @@ async function createTables() {
       created_at TIMESTAMP DEFAULT NOW()
     )
     `,
+    // IPFS content identifier for the post (NULL when the node is not configured or unreachable)
+    `ALTER TABLE posts ADD COLUMN IF NOT EXISTS cid VARCHAR(100)`,
     // Crypto payments: a subscription paid in USDC has no Stripe id and ends at period_end
     `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS period_end TIMESTAMPTZ`,
     `
@@ -195,7 +197,14 @@ async function createTables() {
   console.log('Database tables created or verified');
 }
 
+// A separate connection, for work that needs its own transactions (the chain watcher).
+// The shared `db` client must not run BEGIN: concurrent requests would share the transaction.
+function createClient() {
+  return new Client(dbConfig);
+}
+
 module.exports = {
   db,
+  createClient,
   createTables
 };
