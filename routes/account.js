@@ -2,6 +2,8 @@ const express = require('express');
 const { db } = require('../config/database');
 const { authenticate, verifyPassword } = require('../utils/auth');
 const { ENTITLED_STATUSES } = require('../utils/plans');
+const { encrypt } = require('../utils/secretBox');
+const { generateDidKeyPair, didDocument } = require('../utils/did');
 
 const router = express.Router();
 
@@ -102,6 +104,36 @@ router.delete('/', async (req, res) => {
   } catch (err) {
     console.error('Failed to delete account:', err);
     return res.status(500).json({ error: 'Failed to delete account' });
+  }
+});
+
+// GET /api/account/did - the caller's decentralized identifier (did:key, Ed25519).
+// The key pair is created on first request. Only the public DID document is returned;
+// the private key is stored encrypted and never leaves the server through this API.
+router.get('/did', async (req, res) => {
+  const userId = req.user.userId;
+  try {
+    let row = await db.query('SELECT did FROM users WHERE id = $1', [userId]);
+    if (row.rows.length === 0) {
+      return res.status(401).json({ error: 'User not found' });
+    }
+
+    if (!row.rows[0].did) {
+      const { did, privateKeyDer } = generateDidKeyPair();
+      // Only set the DID if none exists yet, so two concurrent requests agree on one
+      await db.query(
+        `UPDATE users SET did = $2, did_private_key_encrypted = $3
+         WHERE id = $1 AND did IS NULL`,
+        [userId, did, encrypt(privateKeyDer)]
+      );
+      row = await db.query('SELECT did FROM users WHERE id = $1', [userId]);
+    }
+
+    const did = row.rows[0].did;
+    return res.status(200).json({ did, didDocument: didDocument(did) });
+  } catch (err) {
+    console.error('Failed to load DID:', err);
+    return res.status(500).json({ error: 'Failed to load DID' });
   }
 });
 

@@ -91,6 +91,9 @@ async function createTables() {
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret_encrypted TEXT`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_last_step BIGINT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS did TEXT`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS did_private_key_encrypted TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS users_did_key ON users (did)`,
     `
     CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
       id SERIAL PRIMARY KEY,

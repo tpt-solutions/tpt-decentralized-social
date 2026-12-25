@@ -367,6 +367,17 @@
         }
       }
     },
+    "/api/account/did": {
+      "get": {
+        "tags": ["account"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Your decentralized identifier (did:key, Ed25519) and its DID document. Created on first request.",
+        "responses": {
+          "200": { "description": "DID and document", "content": { "application/json": { "schema": { "type": "object", "properties": { "did": { "type": "string" }, "didDocument": { "type": "object" } } } } } },
+          "401": { "description": "No live session" }
+        }
+      }
+    },
     "/api/admin/analytics": {
       "get": {
         "tags": ["admin"],
