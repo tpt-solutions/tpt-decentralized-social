@@ -2,6 +2,7 @@ const express = require('express');
 const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { ENTITLED_STATUSES } = require('../utils/plans');
 
 const router = express.Router();
 
@@ -25,6 +26,52 @@ router.get('/users', requirePermission('users:read'), async (req, res) => {
   } catch (err) {
     console.error('Failed to list users:', err);
     return res.status(500).json({ error: 'Failed to list users' });
+  }
+});
+
+// GET /api/admin/analytics - aggregate counts only; no per-user data is returned
+router.get('/analytics', requirePermission('users:read'), async (req, res) => {
+  try {
+    const [users, posts, plans] = await Promise.all([
+      db.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE email_verified)::int AS verified,
+                COUNT(*) FILTER (WHERE mfa_enabled)::int AS mfa_enabled,
+                COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '30 days')::int AS new_last_30_days
+         FROM users`
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE is_public)::int AS public
+         FROM posts`
+      ),
+      // Latest entitled subscription per user, the same rule as utils/plans.js currentPlan()
+      db.query(
+        `SELECT plan, COUNT(*)::int AS users FROM (
+           SELECT DISTINCT ON (user_id) user_id, plan
+           FROM subscriptions WHERE status = ANY($1)
+           ORDER BY user_id, updated_at DESC
+         ) latest
+         GROUP BY plan`,
+        [ENTITLED_STATUSES]
+      )
+    ]);
+
+    const u = users.rows[0];
+    const planCounts = { basic: 0, pro: 0, enterprise: 0 };
+    for (const row of plans.rows) planCounts[row.plan] = row.users;
+    // Accounts with no entitled subscription are on Basic
+    const entitledUsers = Object.values(planCounts).reduce((sum, n) => sum + n, 0);
+    planCounts.basic += u.total - entitledUsers;
+
+    return res.status(200).json({
+      users: { total: u.total, verified: u.verified, mfaEnabled: u.mfa_enabled, newLast30Days: u.new_last_30_days },
+      posts: posts.rows[0],
+      plans: planCounts
+    });
+  } catch (err) {
+    console.error('Failed to load analytics:', err);
+    return res.status(500).json({ error: 'Failed to load analytics' });
   }
 });
 

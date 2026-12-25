@@ -339,6 +339,50 @@
         }
       }
     },
+    "/api/account/export": {
+      "get": {
+        "tags": ["account"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Download everything the service holds about you as JSON (no passwords, keys or session data)",
+        "responses": {
+          "200": { "description": "Account export", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/account": {
+      "delete": {
+        "tags": ["account"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Permanently delete your account. Requires your password. Refused while a paid subscription is active.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["password"], "properties": { "password": { "type": "string" } }
+        } } } },
+        "responses": {
+          "200": { "description": "Deleted" },
+          "400": { "description": "Password missing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "No live session" },
+          "403": { "description": "Password incorrect", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "409": { "description": "Cancel the paid subscription first", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/admin/analytics": {
+      "get": {
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Aggregate counts for users, posts and plans. No per-user data. Requires users:read.",
+        "responses": {
+          "200": { "description": "Counts", "content": { "application/json": { "schema": { "type": "object", "properties": {
+            "users": { "type": "object", "properties": { "total": { "type": "integer" }, "verified": { "type": "integer" }, "mfaEnabled": { "type": "integer" }, "newLast30Days": { "type": "integer" } } },
+            "posts": { "type": "object", "properties": { "total": { "type": "integer" }, "public": { "type": "integer" } } },
+            "plans": { "type": "object", "properties": { "basic": { "type": "integer" }, "pro": { "type": "integer" }, "enterprise": { "type": "integer" } } }
+          } } } } },
+          "401": { "description": "No live session" },
+          "403": { "description": "Insufficient permissions", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "tags": ["meta"],

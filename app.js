@@ -8,6 +8,7 @@ const path = require('path');
 const authRoutes = require('./routes/auth');
 const postsRoutes = require('./routes/posts');
 const adminRoutes = require('./routes/admin');
+const accountRoutes = require('./routes/account');
 const { router: paymentsRoutes, handleWebhook } = require('./routes/payments');
 const { corsHeaders } = require('./utils/auth');
 
@@ -36,6 +37,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/payments', paymentsRoutes);
+app.use('/api/account', accountRoutes);
 
 // Machine-readable API description (see docs/openapi.json)
 const openapiSpec = require('./docs/openapi.json');

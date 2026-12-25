@@ -49,7 +49,7 @@ describe('OpenAPI document', () => {
       // The Stripe webhook is authenticated by its signature, not a bearer token
       if (path === '/api/payments/webhook') continue;
       if (path.startsWith('/api/posts') || path.startsWith('/api/admin') || path.startsWith('/api/auth/mfa')
-        || path.startsWith('/api/payments') || path === '/api/auth/logout' || path === '/api/auth/me') {
+        || path.startsWith('/api/payments') || path.startsWith('/api/account') || path === '/api/auth/logout' || path === '/api/auth/me') {
         expect({ where: `${method.toUpperCase()} ${path}`, security: operation.security })
           .toEqual({ where: `${method.toUpperCase()} ${path}`, security: [{ bearerAuth: [] }] });
       }

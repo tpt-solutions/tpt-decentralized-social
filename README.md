@@ -251,6 +251,12 @@ tpt-social/
 - Session management with automatic logout
 - Multi-factor authentication support
 
+### Your Data
+
+- `GET /api/account/export` returns everything the service holds about you as JSON: profile, posts, subscriptions and payment records. Password hashes, private keys, MFA secrets, recovery codes and sessions are never included
+- `DELETE /api/account` permanently deletes your account after you confirm your password. Your posts and sessions are removed. Payment records are kept for accounting, with the link to you cleared. Deletion is refused while a paid subscription is active; cancel it first, because the service does not call Stripe to cancel on your behalf
+- `GET /api/admin/analytics` (requires `users:read`) returns aggregate counts only: users, verification and MFA rates, posts and plan sizes. It returns no per-user data
+
 ## 💰 Subscription & Payments
 
 ### Pricing Tiers

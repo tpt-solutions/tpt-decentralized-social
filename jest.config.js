@@ -33,6 +33,7 @@ module.exports = {
     'routes/admin.js',
     'routes/mfa.js',
     'routes/payments.js',
+    'routes/account.js',
     'middleware/permissions.js',
     'middleware/rateLimit.js',
     'utils/auth.js',

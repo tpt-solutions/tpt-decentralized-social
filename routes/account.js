@@ -1,0 +1,108 @@
+const express = require('express');
+const { db } = require('../config/database');
+const { authenticate, verifyPassword } = require('../utils/auth');
+const { ENTITLED_STATUSES } = require('../utils/plans');
+
+const router = express.Router();
+
+// Every account route requires a live session
+router.use(authenticate);
+
+// GET /api/account/export - everything the service holds about the caller.
+// Secrets (password hash, private key, MFA secret, recovery codes, sessions)
+// are deliberately left out.
+router.get('/export', async (req, res) => {
+  const userId = req.user.userId;
+  try {
+    const profile = await db.query(
+      `SELECT id, email, username, role, public_key, email_verified, mfa_enabled, created_at
+       FROM users WHERE id = $1`,
+      [userId]
+    );
+    if (profile.rows.length === 0) {
+      return res.status(401).json({ error: 'User not found' });
+    }
+
+    const [posts, subscriptions, payments] = await Promise.all([
+      db.query(
+        `SELECT content, content_hash, is_public, tags, created_at
+         FROM posts WHERE user_id = $1 ORDER BY created_at`,
+        [userId]
+      ),
+      db.query(
+        `SELECT plan, status, stripe_subscription_id, created_at, updated_at
+         FROM subscriptions WHERE user_id = $1 ORDER BY created_at`,
+        [userId]
+      ),
+      db.query(
+        `SELECT amount, currency, status, created_at
+         FROM payments WHERE user_id = $1 ORDER BY created_at`,
+        [userId]
+      )
+    ]);
+
+    res.set('Content-Disposition', 'attachment; filename="account-export.json"');
+    return res.status(200).json({
+      exportedAt: new Date().toISOString(),
+      account: profile.rows[0],
+      posts: posts.rows,
+      subscriptions: subscriptions.rows,
+      payments: payments.rows
+    });
+  } catch (err) {
+    console.error('Failed to export account:', err);
+    return res.status(500).json({ error: 'Failed to export account' });
+  }
+});
+
+// DELETE /api/account  body: { password }
+// Permanently deletes the account. Posts and subscriptions are removed; sessions,
+// tokens and recovery codes go by cascade. Payment records are kept for accounting
+// with the user link cleared.
+router.delete('/', async (req, res) => {
+  const { password } = req.body || {};
+  if (typeof password !== 'string' || password.length === 0) {
+    return res.status(400).json({ error: 'Password is required to delete the account' });
+  }
+
+  const userId = req.user.userId;
+  try {
+    const user = await db.query('SELECT password_hash FROM users WHERE id = $1', [userId]);
+    if (user.rows.length === 0) {
+      return res.status(401).json({ error: 'User not found' });
+    }
+    if (!(await verifyPassword(password, user.rows[0].password_hash))) {
+      return res.status(403).json({ error: 'Password is incorrect' });
+    }
+
+    // Stripe is not called from here, so any entitled subscription (Basic is paid too)
+    // must be cancelled first
+    const paid = await db.query(
+      `SELECT 1 FROM subscriptions
+       WHERE user_id = $1 AND status = ANY($2) LIMIT 1`,
+      [userId, ENTITLED_STATUSES]
+    );
+    if (paid.rows.length > 0) {
+      return res.status(409).json({ error: 'Cancel your paid subscription before deleting your account' });
+    }
+
+    // One statement, so either every change applies or none does
+    await db.query(
+      `WITH removed_posts AS (
+         DELETE FROM posts WHERE user_id = $1 RETURNING id
+       ), removed_subscriptions AS (
+         DELETE FROM subscriptions WHERE user_id = $1 RETURNING id
+       ), detached_payments AS (
+         UPDATE payments SET user_id = NULL WHERE user_id = $1 RETURNING id
+       )
+       DELETE FROM users WHERE id = $1 RETURNING id`,
+      [userId]
+    );
+    return res.status(200).json({ deleted: true });
+  } catch (err) {
+    console.error('Failed to delete account:', err);
+    return res.status(500).json({ error: 'Failed to delete account' });
+  }
+});
+
+module.exports = router;
