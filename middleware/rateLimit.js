@@ -16,16 +16,14 @@ class RateLimitStore {
   }
 
   get(key) {
-    return this.store.get(key) || { count: 0, resetTime: Date.now() };
+    // resetTime 0 means "no window yet", so the first increment starts one.
+    // (A current timestamp here made the window look expired a millisecond later.)
+    return this.store.get(key) || { count: 0, resetTime: 0 };
   }
 
-  set(key, data, ttlMs) {
+  set(key, data) {
+    // Expired keys are removed by cleanup(), which runs on an interval.
     this.store.set(key, data);
-
-    // Auto-cleanup after TTL
-    setTimeout(() => {
-      this.store.delete(key);
-    }, ttlMs);
   }
 
   increment(key, windowMs) {
@@ -40,7 +38,7 @@ class RateLimitStore {
       record.count++;
     }
 
-    this.set(key, record, windowMs);
+    this.set(key, record);
     return record;
   }
 
@@ -57,7 +55,8 @@ class RateLimitStore {
 const store = new RateLimitStore();
 
 // Cleanup expired records every 5 minutes
-setInterval(() => store.cleanup(), 5 * 60 * 1000);
+// unref() so this timer does not keep the process alive (e.g. under test runners)
+setInterval(() => store.cleanup(), 5 * 60 * 1000).unref();
 
 /**
  * Create a rate limiter middleware
