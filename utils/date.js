@@ -49,7 +49,7 @@ function parseDate(dateInput, timezone = 'UTC') {
   let date;
 
   if (dateInput instanceof Date) {
-    date = new Date(dateInput);
+    date = dateInput;
   } else if (typeof dateInput === 'number') {
     date = new Date(dateInput);
   } else if (typeof dateInput === 'string') {
@@ -167,8 +167,9 @@ function getRelativeTime(date, baseDate = new Date()) {
  * @returns {Date} New date with time added
  */
 function addTime(date, amount, unit) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   switch (unit.toLowerCase()) {
     case 'seconds':
@@ -326,8 +327,9 @@ function isTomorrow(date) {
  * @returns {Date} Start of day
  */
 function startOfDay(date) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   d.setHours(0, 0, 0, 0);
   return d;
@@ -339,8 +341,9 @@ function startOfDay(date) {
  * @returns {Date} End of day
  */
 function endOfDay(date) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   d.setHours(23, 59, 59, 999);
   return d;
@@ -352,8 +355,9 @@ function endOfDay(date) {
  * @returns {Date} Start of week
  */
 function startOfWeek(date) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   const day = d.getDay();
   const diff = d.getDate() - day;
@@ -368,8 +372,9 @@ function startOfWeek(date) {
  * @returns {Date} Start of month
  */
 function startOfMonth(date) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   d.setDate(1);
   d.setHours(0, 0, 0, 0);
@@ -382,8 +387,9 @@ function startOfMonth(date) {
  * @returns {Date} Start of year
  */
 function startOfYear(date) {
-  const d = new Date(parseDate(date));
-  if (!d) return null;
+  const parsed = parseDate(date);
+  if (!parsed) return null;
+  const d = new Date(parsed);
 
   d.setMonth(0, 1);
   d.setHours(0, 0, 0, 0);
@@ -397,10 +403,9 @@ function startOfYear(date) {
  * @returns {boolean} True if valid date string
  */
 function isValidDate(dateString, format = null) {
-  if (!dateString || typeof dateString !== 'string') return false;
+  if (!dateString) return false;
 
-  const date = parseDate(dateString);
-  return date !== null && !isNaN(date.getTime());
+  return parseDate(dateString) !== null;
 }
 
 /**
@@ -570,7 +575,7 @@ function formatDuration(milliseconds, short = false) {
 
       const unitName = unitNames[unit];
       const suffix = short ? '' : (value === 1 ? '' : 's');
-      parts.push(`${value}${unitName}${suffix}`);
+      parts.push(`${value}${short ? '' : ' '}${unitName}${suffix}`);
     }
   }
 

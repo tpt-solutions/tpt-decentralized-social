@@ -26,6 +26,20 @@ function titleCase(str) {
 }
 
 /**
+ * Split a string into words on separators and camelCase/acronym boundaries
+ * e.g. "XMLHttpRequest" -> ["XML", "Http", "Request"], "the_quick-fox" -> ["the", "quick", "fox"]
+ * @param {string} str - String to split
+ * @returns {string[]} Words
+ */
+function splitWords(str) {
+  return str
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
  * Convert string to camelCase
  * @param {string} str - String to convert
  * @returns {string} CamelCase string
@@ -33,11 +47,9 @@ function titleCase(str) {
 function camelCase(str) {
   if (!str || typeof str !== 'string') return str;
 
-  return str
-    .replace(/(?:^\w|[A-Z]|\b\w)/g, (word, index) => {
-      return index === 0 ? word.toLowerCase() : word.toUpperCase();
-    })
-    .replace(/\s+/g, '');
+  return splitWords(str)
+    .map((word, i) => (i === 0 ? word.toLowerCase() : capitalize(word)))
+    .join('');
 }
 
 /**
@@ -48,9 +60,7 @@ function camelCase(str) {
 function pascalCase(str) {
   if (!str || typeof str !== 'string') return str;
 
-  return str
-    .replace(/(?:^\w|[A-Z]|\b\w)/g, word => word.toUpperCase())
-    .replace(/\s+/g, '');
+  return splitWords(str).map(word => capitalize(word)).join('');
 }
 
 /**
@@ -61,11 +71,7 @@ function pascalCase(str) {
 function snakeCase(str) {
   if (!str || typeof str !== 'string') return str;
 
-  return str
-    .replace(/\W+/g, ' ')
-    .split(/ |\B(?=[A-Z])/)
-    .map(word => word.toLowerCase())
-    .join('_');
+  return splitWords(str).map(word => word.toLowerCase()).join('_');
 }
 
 /**
@@ -76,11 +82,7 @@ function snakeCase(str) {
 function kebabCase(str) {
   if (!str || typeof str !== 'string') return str;
 
-  return str
-    .replace(/\W+/g, ' ')
-    .split(/ |\B(?=[A-Z])/)
-    .map(word => word.toLowerCase())
-    .join('-');
+  return splitWords(str).map(word => word.toLowerCase()).join('-');
 }
 
 /**
@@ -91,11 +93,7 @@ function kebabCase(str) {
 function constantCase(str) {
   if (!str || typeof str !== 'string') return str;
 
-  return str
-    .replace(/\W+/g, ' ')
-    .split(/ |\B(?=[A-Z])/)
-    .map(word => word.toUpperCase())
-    .join('_');
+  return splitWords(str).map(word => word.toUpperCase()).join('_');
 }
 
 /**
@@ -110,7 +108,7 @@ function slugify(str, separator = '-') {
   return str
     .toLowerCase()
     .trim()
-    .replace(/[^\w\s-]/g, '') // Remove special characters
+    .replace(/[^\w\s-]/g, ' ') // Replace special characters with spaces so words stay separated
     .replace(/[\s_-]+/g, separator) // Replace spaces, underscores with separator
     .replace(new RegExp(`${separator}$`), '') // Remove trailing separator
     .replace(new RegExp(`^${separator}`), ''); // Remove leading separator
@@ -202,10 +200,10 @@ function escapeHtml(str) {
   if (!str || typeof str !== 'string') return str;
 
   const htmlEntities = {
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
     "'": '&#x27;',
     '/': '&#x2F;'
   };
@@ -222,14 +220,14 @@ function unescapeHtml(str) {
   if (!str || typeof str !== 'string') return str;
 
   const htmlEntities = {
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
     '&#x27;': "'",
     '&#x2F;': '/',
     '&#39;': "'",
-    ''': "'"
+    '&apos;': "'"
   };
 
   return str.replace(/&(?:amp|lt|gt|quot|#x27|#x2F|#39|apos);/g, entity => htmlEntities[entity]);
@@ -349,8 +347,8 @@ function levenshteinDistance(str1, str2) {
  * @returns {number} Similarity score (0-1)
  */
 function stringSimilarity(str1, str2) {
-  if (!str1 || !str2) return 0;
   if (str1 === str2) return 1;
+  if (!str1 || !str2) return 0;
 
   const maxLength = Math.max(str1.length, str2.length);
   if (maxLength === 0) return 1;
@@ -387,7 +385,7 @@ function maskString(str, visibleStart = 4, visibleEnd = 4, maskChar = '*') {
  * @returns {string} Formatted number string
  */
 function formatNumber(num, locale = 'en-US') {
-  if (typeof num !== 'number' || isNaN(num)) return num?.toString() || '0';
+  if (typeof num !== 'number' || isNaN(num)) return '0';
 
   return new Intl.NumberFormat(locale).format(num);
 }

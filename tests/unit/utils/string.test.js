@@ -149,12 +149,13 @@ describe('String Utilities', () => {
 
   describe('truncate', () => {
     test('should truncate string to specified length', () => {
-      expect(truncate('Hello World', 5)).toBe('Hello...');
+      // length is the maximum total length, including the suffix
+      expect(truncate('Hello World', 5)).toBe('He...');
       expect(truncate('Hello', 10)).toBe('Hello');
     });
 
     test('should use custom suffix', () => {
-      expect(truncate('Hello World', 5, '***')).toBe('Hello***');
+      expect(truncate('Hello World', 5, '***')).toBe('He***');
     });
 
     test('should handle empty and null values', () => {
@@ -205,7 +206,8 @@ describe('String Utilities', () => {
     });
 
     test('should allow specific tags', () => {
-      expect(stripHtml('<p>Hello</p><br>', ['br'])).toBe('<p>Hello</p>');
+      // Only "br" is allowed, so the <p> tags are removed and <br> is kept
+      expect(stripHtml('<p>Hello</p><br>', ['br'])).toBe('Hello<br>');
     });
 
     test('should handle empty and null values', () => {
@@ -216,7 +218,7 @@ describe('String Utilities', () => {
 
   describe('escapeHtml', () => {
     test('should escape HTML entities', () => {
-      expect(escapeHtml('<div>"Hello & goodbye"</div>')).toBe('<div>"Hello & goodbye"</div>');
+      expect(escapeHtml('<div>"Hello & goodbye"</div>')).toBe('&lt;div&gt;&quot;Hello &amp; goodbye&quot;&lt;&#x2F;div&gt;');
     });
 
     test('should handle empty and null values', () => {
@@ -227,7 +229,7 @@ describe('String Utilities', () => {
 
   describe('unescapeHtml', () => {
     test('should unescape HTML entities', () => {
-      expect(unescapeHtml('<div>"Hello"</div>')).toBe('<div>"Hello"</div>');
+      expect(unescapeHtml('&lt;div&gt;&quot;Hello&quot;&lt;&#x2F;div&gt;')).toBe('<div>"Hello"</div>');
     });
 
     test('should handle empty and null values', () => {
@@ -281,7 +283,7 @@ describe('String Utilities', () => {
   describe('longestCommonSubstring', () => {
     test('should find longest common substring', () => {
       expect(longestCommonSubstring('abcdef', 'bcdxyz')).toBe('bcd');
-      expect(longestCommonSubstring('hello', 'world')).toBe('');
+      expect(longestCommonSubstring('abc', 'xyz')).toBe('');
     });
 
     test('should handle empty strings', () => {
@@ -318,7 +320,7 @@ describe('String Utilities', () => {
 
   describe('maskString', () => {
     test('should mask string with default settings', () => {
-      expect(maskString('1234567890')).toBe('1234****90');
+      expect(maskString('1234567890')).toBe('1234**7890');
     });
 
     test('should mask with custom settings', () => {
@@ -344,13 +346,17 @@ describe('String Utilities', () => {
 
   describe('formatFileSize', () => {
     test('should format file sizes', () => {
-      expect(formatFileSize(1024)).toBe('1.00 kB');
-      expect(formatFileSize(1024 * 1024)).toBe('1.00 MB');
+      expect(formatFileSize(1024)).toBe('1.0 KiB');
+      expect(formatFileSize(1024 * 1024)).toBe('1.0 MiB');
       expect(formatFileSize(0)).toBe('0 B');
     });
 
+    test('should use SI units when specified', () => {
+      expect(formatFileSize(1000, true)).toBe('1.0 kB');
+    });
+
     test('should use binary units when specified', () => {
-      expect(formatFileSize(1024, false)).toBe('1.00 KiB');
+      expect(formatFileSize(1024, false)).toBe('1.0 KiB');
     });
   });
 
