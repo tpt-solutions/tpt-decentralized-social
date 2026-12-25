@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify your email | TPT Social</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <main class="auth-page">
+        <h1>Verify your email</h1>
+        <p id="status" role="status">Checking your link…</p>
+
+        <form id="resend-form" hidden>
+            <p>This link is no longer valid. Enter your email address to receive a new one.</p>
+            <label for="email">Email address</label>
+            <input id="email" type="email" name="email" autocomplete="email" required>
+            <button type="submit" class="btn-primary">Send new link</button>
+            <p id="resend-status" role="status"></p>
+        </form>
+
+        <p><a href="/">Back to TPT Social</a></p>
+    </main>
+
+    <script>
+    (function () {
+        var status = document.getElementById('status');
+        var form = document.getElementById('resend-form');
+        var resendStatus = document.getElementById('resend-status');
+        var token = new URLSearchParams(window.location.search).get('token');
+
+        function show(text) { status.textContent = text; }
+
+        if (!token) {
+            show('This page needs a verification link from your email.');
+            form.hidden = false;
+            return;
+        }
+
+        fetch('/api/auth/verify-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: token })
+        }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (body) {
+                if (res.ok) {
+                    show('Your email is verified. You can now log in.');
+                } else {
+                    show(body.error || 'We could not verify this link.');
+                    form.hidden = false;
+                }
+            });
+        }).catch(function () {
+            show('Something went wrong. Please try again.');
+        });
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            resendStatus.textContent = 'Sending…';
+            fetch('/api/auth/resend-verification', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('email').value })
+            }).then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (body) {
+                    resendStatus.textContent = res.ok
+                        ? (body.message || 'Request received.')
+                        : (body.error || 'Request failed.');
+                });
+            }).catch(function () {
+                resendStatus.textContent = 'Something went wrong. Please try again.';
+            });
+        });
+    })();
+    </script>
+</body>
+</html>
