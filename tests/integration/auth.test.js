@@ -7,6 +7,7 @@ const request = require('supertest');
 const { db, createTables } = require('../../config/database');
 const app = require('../../app');
 const { createTestUser, cleanupTestData } = require('../helpers/testHelpers');
+const { decrypt } = require('../../utils/secretBox');
 
 const TEST_EMAIL = 'test@example.com';
 const NEW_USER_EMAIL = 'newuser@example.com';
@@ -49,9 +50,21 @@ describe('Authentication Integration', () => {
         })
         .expect(201);
 
-      expect(response.body).toHaveProperty('token');
+      // No token until the email address is verified
+      expect(response.body).not.toHaveProperty('token');
+      expect(response.body.emailVerificationRequired).toBe(true);
       expect(response.body).toHaveProperty('userId');
       expect(response.body).toHaveProperty('publicKey');
+
+      // The private key is stored encrypted, not as plaintext PEM
+      const stored = await db.query(
+        'SELECT private_key_encrypted FROM users WHERE id = $1',
+        [response.body.userId]
+      );
+      const storedKey = stored.rows[0].private_key_encrypted;
+      expect(storedKey.startsWith('v1:')).toBe(true);
+      expect(storedKey).not.toContain('BEGIN PRIVATE KEY');
+      expect(decrypt(storedKey)).toContain('BEGIN PRIVATE KEY');
 
       await cleanupTestData('users', response.body.userId);
     });

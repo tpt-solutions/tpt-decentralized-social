@@ -1,8 +1,8 @@
 // TPT Decentralized Social Network - WebSocket Server
 
 const WebSocket = require('ws');
-const jwt = require('jsonwebtoken');
 const { cacheManager } = require('./cache');
+const { verifyJWT, checkSession } = require('./utils/auth');
 
 class WebSocketServer {
   constructor(server) {
@@ -17,7 +17,7 @@ class WebSocketServer {
     console.log('WebSocket server initialized');
   }
 
-  handleConnection(ws, req) {
+  async handleConnection(ws, req) {
     console.log('New WebSocket connection');
 
     // Authenticate the connection
@@ -30,7 +30,12 @@ class WebSocketServer {
     }
 
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+      const decoded = verifyJWT(token);
+      // Same rule as the HTTP API: the session must still be live (not logged out or idle)
+      if (!(await checkSession(decoded))) {
+        ws.close(1008, 'Session has ended');
+        return;
+      }
       const userId = decoded.userId;
 
       // Store the connection
