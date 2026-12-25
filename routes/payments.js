@@ -3,6 +3,11 @@ const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { getStripe } = require('../utils/stripe');
 const { PLANS, ENTITLED_STATUSES, currentPlan } = require('../utils/plans');
+const { readCryptoConfig, formatUsdc } = require('../utils/chainWatcher');
+
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const INTENT_TTL_MINUTES = 60;
+const MAX_PENDING_INTENTS = 3;
 
 const router = express.Router();
 
@@ -184,6 +189,80 @@ router.post('/checkout', async (req, res) => {
     }
     console.error('Checkout failed:', err);
     return res.status(500).json({ error: 'Could not start checkout' });
+  }
+});
+
+// POST /api/payments/crypto/intents  body: { plan: "basic" | "pro", payerAddress: "0x..." }
+// Returns the exact USDC amount to send from payerAddress to the merchant address.
+// Nothing is held by the service: the customer pays the merchant directly on chain.
+router.post('/crypto/intents', async (req, res) => {
+  const { plan, payerAddress } = req.body || {};
+  const config = PLANS[plan];
+  if (!config || !config.usdcUnits) {
+    return res.status(400).json({ error: 'Choose a plan that can be paid in USDC: basic or pro' });
+  }
+  if (typeof payerAddress !== 'string' || !ADDRESS_RE.test(payerAddress)) {
+    return res.status(400).json({ error: 'payerAddress must be an Ethereum address (0x followed by 40 hex characters)' });
+  }
+
+  const chain = readCryptoConfig();
+  if (!chain) {
+    return res.status(503).json({ error: 'Crypto payments are not configured' });
+  }
+
+  try {
+    const pending = await db.query(
+      `SELECT COUNT(*)::int AS n FROM crypto_intents
+       WHERE user_id = $1 AND status = 'pending' AND expires_at > NOW()`,
+      [req.user.userId]
+    );
+    if (pending.rows[0].n >= MAX_PENDING_INTENTS) {
+      return res.status(429).json({ error: 'You have too many unpaid purchases open. Wait for them to expire or complete one.' });
+    }
+
+    const result = await db.query(
+      `INSERT INTO crypto_intents (user_id, plan, payer_address, amount_units, expires_at)
+       VALUES ($1, $2, $3, $4, NOW() + ($5 || ' minutes')::interval)
+       RETURNING id, plan, amount_units, expires_at`,
+      [req.user.userId, plan, payerAddress.toLowerCase(), config.usdcUnits.toString(), String(INTENT_TTL_MINUTES)]
+    );
+    const row = result.rows[0];
+    return res.status(201).json({
+      id: row.id,
+      plan: row.plan,
+      amount: formatUsdc(row.amount_units),
+      amountUnits: String(row.amount_units),
+      token: chain.token,
+      chainId: chain.chainId,
+      payTo: chain.merchant,
+      payerAddress: payerAddress.toLowerCase(),
+      expiresAt: row.expires_at
+    });
+  } catch (err) {
+    console.error('Failed to create crypto purchase:', err);
+    return res.status(500).json({ error: 'Could not start the crypto purchase' });
+  }
+});
+
+// GET /api/payments/crypto/intents/:id - status of one of your own purchases
+router.get('/crypto/intents/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) {
+    return res.status(400).json({ error: 'Invalid purchase id' });
+  }
+  try {
+    const result = await db.query(
+      `SELECT id, plan, status, tx_hash, expires_at, paid_at FROM crypto_intents
+       WHERE id = $1 AND user_id = $2`,
+      [id, req.user.userId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Purchase not found' });
+    }
+    return res.status(200).json(result.rows[0]);
+  } catch (err) {
+    console.error('Failed to load crypto purchase:', err);
+    return res.status(500).json({ error: 'Failed to load purchase' });
   }
 });
 

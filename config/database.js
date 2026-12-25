@@ -142,6 +142,41 @@ async function createTables() {
       status VARCHAR(50),
       created_at TIMESTAMP DEFAULT NOW()
     )
+    `,
+    // Crypto payments: a subscription paid in USDC has no Stripe id and ends at period_end
+    `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS period_end TIMESTAMPTZ`,
+    `
+    CREATE TABLE IF NOT EXISTS crypto_intents (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      plan VARCHAR(50) NOT NULL,
+      payer_address VARCHAR(42) NOT NULL,
+      amount_units NUMERIC(78,0) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      tx_hash VARCHAR(66),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      paid_at TIMESTAMPTZ
+    )
+    `,
+    `CREATE INDEX IF NOT EXISTS crypto_intents_match_idx ON crypto_intents (payer_address, amount_units) WHERE status = 'pending'`,
+    // Every USDC transfer to the merchant address that the watcher has seen, matched or not.
+    // The key is "txHash:logIndex", so each log is recorded once.
+    `
+    CREATE TABLE IF NOT EXISTS crypto_transfers (
+      id VARCHAR(80) PRIMARY KEY,
+      block_number BIGINT NOT NULL,
+      payer_address VARCHAR(42) NOT NULL,
+      amount_units NUMERIC(78,0) NOT NULL,
+      intent_id INTEGER,
+      seen_at TIMESTAMPTZ DEFAULT NOW()
+    )
+    `,
+    `
+    CREATE TABLE IF NOT EXISTS crypto_scan_state (
+      key VARCHAR(50) PRIMARY KEY,
+      last_block BIGINT NOT NULL
+    )
     `
   ];
 

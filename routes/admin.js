@@ -2,7 +2,7 @@ const express = require('express');
 const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { requirePermission } = require('../middleware/permissions');
-const { ENTITLED_STATUSES } = require('../utils/plans');
+const { ENTITLED_STATUSES, ENTITLED_PERIOD_SQL } = require('../utils/plans');
 
 const router = express.Router();
 
@@ -49,7 +49,7 @@ router.get('/analytics', requirePermission('users:read'), async (req, res) => {
       db.query(
         `SELECT plan, COUNT(*)::int AS users FROM (
            SELECT DISTINCT ON (user_id) user_id, plan
-           FROM subscriptions WHERE status = ANY($1)
+           FROM subscriptions WHERE status = ANY($1) AND ${ENTITLED_PERIOD_SQL}
            ORDER BY user_id, updated_at DESC
          ) latest
          GROUP BY plan`,

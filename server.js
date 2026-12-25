@@ -24,6 +24,19 @@ async function startServer() {
 
     new WebSocketServer(server);
 
+    // Crypto payments: read the chain for USDC transfers, only if an RPC URL is set
+    const { readCryptoConfig, createRpcClient, startWatcher } = require('./utils/chainWatcher');
+    const chain = readCryptoConfig();
+    if (chain && chain.rpcUrl) {
+      startWatcher({
+        rpc: createRpcClient({ url: chain.rpcUrl }),
+        db,
+        config: chain,
+        intervalMs: parseInt(process.env.CRYPTO_SCAN_INTERVAL_MS, 10) || 30000
+      });
+      console.log(`Crypto payment watcher running on chain ${chain.chainId}`);
+    }
+
     server.listen(PORT, HOST, () => {
       console.log(`Server running at http://${HOST}:${PORT}`);
       console.log('WebSocket server ready for real-time connections');

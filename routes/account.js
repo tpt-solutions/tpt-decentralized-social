@@ -25,7 +25,7 @@ router.get('/export', async (req, res) => {
       return res.status(401).json({ error: 'User not found' });
     }
 
-    const [posts, subscriptions, payments] = await Promise.all([
+    const [posts, subscriptions, payments, cryptoPurchases] = await Promise.all([
       db.query(
         `SELECT content, content_hash, is_public, tags, created_at
          FROM posts WHERE user_id = $1 ORDER BY created_at`,
@@ -40,6 +40,11 @@ router.get('/export', async (req, res) => {
         `SELECT amount, currency, status, created_at
          FROM payments WHERE user_id = $1 ORDER BY created_at`,
         [userId]
+      ),
+      db.query(
+        `SELECT plan, status, amount_units, tx_hash, created_at, paid_at
+         FROM crypto_intents WHERE user_id = $1 ORDER BY created_at`,
+        [userId]
       )
     ]);
 
@@ -49,7 +54,8 @@ router.get('/export', async (req, res) => {
       account: profile.rows[0],
       posts: posts.rows,
       subscriptions: subscriptions.rows,
-      payments: payments.rows
+      payments: payments.rows,
+      cryptoPurchases: cryptoPurchases.rows
     });
   } catch (err) {
     console.error('Failed to export account:', err);
@@ -77,11 +83,12 @@ router.delete('/', async (req, res) => {
       return res.status(403).json({ error: 'Password is incorrect' });
     }
 
-    // Stripe is not called from here, so any entitled subscription (Basic is paid too)
-    // must be cancelled first
+    // Stripe subscriptions are cancelled at Stripe, which this route does not call, so
+    // they must be cancelled first. Crypto periods need no external action and end with
+    // the account.
     const paid = await db.query(
       `SELECT 1 FROM subscriptions
-       WHERE user_id = $1 AND status = ANY($2) LIMIT 1`,
+       WHERE user_id = $1 AND status = ANY($2) AND stripe_subscription_id IS NOT NULL LIMIT 1`,
       [userId, ENTITLED_STATUSES]
     );
     if (paid.rows.length > 0) {
@@ -94,6 +101,8 @@ router.delete('/', async (req, res) => {
          DELETE FROM posts WHERE user_id = $1 RETURNING id
        ), removed_subscriptions AS (
          DELETE FROM subscriptions WHERE user_id = $1 RETURNING id
+       ), removed_purchases AS (
+         DELETE FROM crypto_intents WHERE user_id = $1 RETURNING id
        ), detached_payments AS (
          UPDATE payments SET user_id = NULL WHERE user_id = $1 RETURNING id
        )
