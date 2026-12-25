@@ -104,15 +104,8 @@ expect.extend({
   }
 });
 
-// Mock external dependencies
-jest.mock('../config/database', () => ({
-  db: {
-    query: jest.fn(),
-    connect: jest.fn(),
-    end: jest.fn()
-  }
-}));
-
+// Mock external dependencies.
+// NOTE: config/database is intentionally NOT mocked; integration tests use the real test database.
 jest.mock('../cache', () => ({
   cacheManager: {
     analyticsCache: {
@@ -126,41 +119,6 @@ jest.mock('../cache', () => ({
       delete: jest.fn()
     }
   }
-}));
-
-// Mock file system for tests
-jest.mock('fs', () => ({
-  promises: {
-    readFile: jest.fn(),
-    writeFile: jest.fn(),
-    unlink: jest.fn(),
-    access: jest.fn(),
-    stat: jest.fn(),
-    mkdir: jest.fn(),
-    readdir: jest.fn(),
-    copyFile: jest.fn(),
-    rename: jest.fn(),
-    rm: jest.fn()
-  },
-  createReadStream: jest.fn(),
-  createWriteStream: jest.fn()
-}));
-
-jest.mock('fs').promises;
-
-// Mock crypto for consistent testing
-jest.mock('crypto', () => ({
-  randomBytes: jest.fn((size) => Buffer.from('0'.repeat(size))),
-  createHash: jest.fn(() => ({
-    update: jest.fn().mockReturnThis(),
-    digest: jest.fn().mockReturnValue('mocked_hash')
-  })),
-  createHmac: jest.fn(() => ({
-    update: jest.fn().mockReturnThis(),
-    digest: jest.fn().mockReturnValue('mocked_hmac')
-  })),
-  pbkdf2Sync: jest.fn(() => Buffer.from('mocked_key')),
-  timingSafeEqual: jest.fn((a, b) => a.equals(b))
 }));
 
 // Mock fetch for HTTP requests

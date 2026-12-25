@@ -4,10 +4,10 @@
  */
 
 const { db } = require('../../config/database');
-const { hashPassword } = require('../../utils/encryption');
+const { hashPassword } = require('../../utils/auth');
 
 /**
- * Create a test user in the database
+ * Create a test user in the database (password is bcrypt-hashed, as in the app)
  * @param {Object} userData - User data
  * @returns {Promise<Object>} Created user
  */
@@ -16,36 +16,19 @@ async function createTestUser(userData) {
     email,
     password,
     username,
-    firstName = 'Test',
-    lastName = 'User',
     role = 'user'
   } = userData;
 
   try {
-    // Hash password
-    const { hash: passwordHash, salt } = hashPassword(password);
+    const passwordHash = await hashPassword(password);
 
-    // Insert user into database
     const query = `
-      INSERT INTO users (
-        email, password_hash, password_salt, username,
-        first_name, last_name, role, created_at, updated_at
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-      RETURNING id, email, username, first_name, last_name, role, created_at
+      INSERT INTO users (email, password_hash, username, role, created_at, updated_at)
+      VALUES ($1, $2, $3, $4, NOW(), NOW())
+      RETURNING id, email, username, role, created_at
     `;
 
-    const values = [
-      email,
-      passwordHash,
-      salt,
-      username,
-      firstName,
-      lastName,
-      role
-    ];
-
-    const result = await db.query(query, values);
+    const result = await db.query(query, [email, passwordHash, username, role]);
     return result.rows[0];
 
   } catch (error) {

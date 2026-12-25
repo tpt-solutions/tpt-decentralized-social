@@ -3,16 +3,24 @@
  * Runs once before all test suites
  */
 
+// Load test env before config/database reads DB_* variables
+require('dotenv').config({ path: '.env.test' });
+
 const { db } = require('../config/database');
 
 module.exports = async () => {
   console.log('🚀 Setting up test environment...');
 
+  // Date tests assume UTC; pin the timezone so results don't depend on the machine.
+  // Set before workers spawn so they inherit it.
+  process.env.TZ = 'UTC';
+
   try {
-    // Ensure test database connection
+    // Verify the test database is reachable, then release the connection
     if (db && typeof db.connect === 'function') {
       await db.connect();
       console.log('✅ Test database connected');
+      await db.end();
     }
 
     // Set up test environment variables
