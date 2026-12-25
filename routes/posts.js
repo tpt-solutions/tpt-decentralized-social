@@ -3,6 +3,7 @@ const express = require('express');
 const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { PLANS, currentPlan } = require('../utils/plans');
+const { readIpfsConfig, pinContent } = require('../utils/ipfs');
 
 const router = express.Router();
 
@@ -84,7 +85,24 @@ router.post('/', async (req, res) => {
         postLimit
       });
     }
-    return res.status(201).json(result.rows[0]);
+    let post = result.rows[0];
+
+    // Pin after the insert, so a post rejected by the plan limit is never pinned.
+    // Best effort: if IPFS is down, the post is saved without a CID.
+    const ipfs = readIpfsConfig();
+    if (ipfs) {
+      try {
+        const cid = await pinContent(content, { apiUrl: ipfs.apiUrl });
+        const updated = await db.query(
+          'UPDATE posts SET cid = $2 WHERE id = $1 RETURNING *',
+          [post.id, cid]
+        );
+        post = updated.rows[0];
+      } catch (err) {
+        console.error('IPFS pinning failed; post saved without a CID:', err.message);
+      }
+    }
+    return res.status(201).json(post);
   } catch (err) {
     console.error('Failed to create post:', err);
     return res.status(500).json({ error: 'Failed to create post' });

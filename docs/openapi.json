@@ -46,6 +46,7 @@
           "author_name": { "type": "string" },
           "content": { "type": "string" },
           "content_hash": { "type": "string", "description": "SHA-256 of content (hex). Content cannot be changed after creation." },
+          "cid": { "type": "string", "nullable": true, "description": "IPFS CIDv1 of the content when pinned; null if IPFS is not configured or the node was unreachable" },
           "is_public": { "type": "boolean" },
           "tags": { "type": "array", "items": { "type": "string" } },
           "created_at": { "type": "string", "format": "date-time" }
@@ -415,6 +416,22 @@
         "responses": {
           "200": { "description": "DID and document", "content": { "application/json": { "schema": { "type": "object", "properties": { "did": { "type": "string" }, "didDocument": { "type": "object" } } } } } },
           "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/admin/crypto/unmatched": {
+      "get": {
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "USDC transfers to the merchant address that did not match a purchase. Requires payments:read (role admin).",
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 100 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0, "minimum": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Unmatched transfers" },
+          "401": { "description": "No live session" },
+          "403": { "description": "Insufficient permissions" }
         }
       }
     },

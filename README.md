@@ -108,7 +108,7 @@ These are read by modules that are not mounted by `server.js` yet. Setting them 
 | Crypto | `CRYPTO_CHAIN_ID`, `CRYPTO_RPC_URL`, `CRYPTO_USDC_ADDRESS`, `CRYPTO_MERCHANT_ADDRESS`, `CRYPTO_CONFIRMATIONS`, `CRYPTO_START_BLOCK`, `CRYPTO_SCAN_INTERVAL_MS` |
 | Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASIC`, `STRIPE_PRICE_PRO` |
 | PayPal | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` |
-| IPFS | `IPFS_HOST`, `IPFS_PORT`, `IPFS_PROTOCOL`, `IPFS_GATEWAY` |
+| IPFS | `IPFS_ENABLED`, `IPFS_HOST`, `IPFS_PORT`, `IPFS_PROTOCOL`, `IPFS_GATEWAY` |
 | Web3 | `WEB3_PROVIDER`, `CHAIN_ID` |
 
 If you have user accounts from before private keys were encrypted, run `ENCRYPTION_KEY=... node scripts/encrypt-private-keys.js` once. It is safe to run again.
@@ -301,9 +301,10 @@ Configure a webhook endpoint in Stripe that points to `/api/payments/webhook`, a
 ## 🌐 Decentralization Features
 
 ### IPFS Integration
-- Decentralized file storage
+- **Pinning**: with `IPFS_ENABLED=true`, each new post is added to the IPFS node and pinned. Its CID is stored in `posts.cid` and returned in the post
+- **Verification**: the content is added as one raw block with a CIDv1 computed locally. The node must answer with that CID, and the digest inside the CID is the post's SHA-256 `content_hash`. Anyone can recompute the CID from the content to check it
+- **Best effort**: if the node is down or answers with a different CID, the post is still saved with `cid` set to null. A retry job for those posts is not built yet
 - Content addressing with hashes
-- Peer-to-peer content distribution
 - Immutable content history
 
 ### Self-Sovereign Identity
