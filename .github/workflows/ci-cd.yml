@@ -55,6 +55,7 @@ jobs:
           echo "DB_USER=postgres"
           echo "DB_PASSWORD=postgres"
           echo "JWT_SECRET=test_jwt_secret_key_for_ci_cd_pipeline"
+          echo "ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000001"
         } > .env.test
 
     - name: Wait for PostgreSQL
@@ -65,34 +66,8 @@ jobs:
         done
         echo "PostgreSQL is ready!"
 
-    - name: Setup test database
-      run: |
-        psql -h localhost -U postgres -d tpt_test -c "
-          CREATE TABLE IF NOT EXISTS users (
-            id SERIAL PRIMARY KEY,
-            email VARCHAR(255) UNIQUE NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
-            password_salt VARCHAR(255) NOT NULL,
-            username VARCHAR(100) UNIQUE NOT NULL,
-            first_name VARCHAR(100),
-            last_name VARCHAR(100),
-            role VARCHAR(50) DEFAULT 'user',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-          );
-
-          CREATE TABLE IF NOT EXISTS posts (
-            id SERIAL PRIMARY KEY,
-            user_id INTEGER REFERENCES users(id),
-            title VARCHAR(500) NOT NULL,
-            content TEXT,
-            type VARCHAR(50) DEFAULT 'text',
-            status VARCHAR(50) DEFAULT 'published',
-            tags JSONB DEFAULT '[]',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-          );
-        "
+    # Tables are created by the app itself (config/database.js createTables),
+    # so the database only needs to exist, which the postgres service already ensures.
 
     - name: Run linting
       run: npm run lint || echo "Linting failed, but continuing..."
@@ -104,6 +79,11 @@ jobs:
 
     - name: Run integration tests
       run: npm run test:integration
+      env:
+        NODE_ENV: test
+
+    - name: Run end-to-end tests
+      run: npm run test:e2e
       env:
         NODE_ENV: test
 

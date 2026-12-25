@@ -23,19 +23,27 @@ module.exports = {
   ],
 
   // Coverage configuration
+  // Modules the running app uses and that have tests. Legacy root-level modules
+  // (analytics.js, moderation.js, ...) and the unused services/ and models/ folders
+  // are excluded until they are wired in and tested. Add files here as they are covered.
   collectCoverageFrom: [
-    'server.js',
-    'routes/**/*.js',
-    'services/**/*.js',
-    'models/**/*.js',
-    'middleware/**/*.js',
-    'utils/**/*.js',
-    'config/**/*.js',
-    '!**/node_modules/**',
-    '!**/tests/**',
-    '!**/coverage/**',
-    '!jest.config.js'
+    'app.js',
+    'routes/auth.js',
+    'routes/posts.js',
+    'routes/admin.js',
+    'routes/mfa.js',
+    'middleware/permissions.js',
+    'middleware/rateLimit.js',
+    'utils/auth.js',
+    'utils/mailer.js',
+    'utils/secretBox.js',
+    'utils/totp.js',
+    'utils/mfa.js',
+    'utils/string.js',
+    'utils/date.js',
+    'config/database.js'
   ],
+
 
   coverageDirectory: 'coverage',
   coverageReporters: [
@@ -46,12 +54,14 @@ module.exports = {
   ],
 
   // Coverage thresholds
+  // Set just below the measured values for the files listed in collectCoverageFrom.
+  // Raise these as coverage improves; do not lower them to make CI pass.
   coverageThreshold: {
     global: {
-      branches: 70,
-      functions: 80,
-      lines: 80,
-      statements: 80
+      branches: 71,
+      functions: 82,
+      lines: 82,
+      statements: 81
     }
   },
 
@@ -59,7 +69,7 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/tests/setup.js'],
 
   // Module name mapping
-  moduleNameMapping: {
+  moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
     '^@utils/(.*)$': '<rootDir>/utils/$1',
     '^@models/(.*)$': '<rootDir>/models/$1',

@@ -26,6 +26,8 @@ module.exports = async () => {
     // Set up test environment variables
     process.env.NODE_ENV = 'test';
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret';
+    // Test-only key for encrypting private keys at rest (never used outside tests)
+    process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || '0'.repeat(63) + '1';
     process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@localhost:5432/test_db';
 
     // Create test directories if needed
