@@ -6,6 +6,7 @@
 const express = require('express');
 const path = require('path');
 const authRoutes = require('./routes/auth');
+const postsRoutes = require('./routes/posts');
 const { corsHeaders } = require('./utils/auth');
 
 const app = express();
@@ -26,6 +27,7 @@ app.use(express.json());
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/posts', postsRoutes);
 
 // Malformed JSON and other body-parser errors
 app.use((err, req, res, next) => {

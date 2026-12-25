@@ -1,85 +1,79 @@
+const crypto = require('crypto');
+const express = require('express');
 const { db } = require('../config/database');
-const { verifyJWT } = require('../utils/auth');
+const { authenticate } = require('../utils/auth');
 
-const postsRoutes = {};
+const router = express.Router();
 
-// GET /api/posts
-postsRoutes['GET /api/posts'] = async (req, res) => {
-  // Check authentication
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.writeHead(401, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'No token provided' }));
-    return;
+const MAX_CONTENT_LENGTH = 5000;
+const MAX_TAGS = 10;
+
+/**
+ * Validate post input.
+ * @returns {string|null} Error message, or null if valid
+ */
+function validatePost({ content, isPublic, tags }) {
+  if (typeof content !== 'string' || content.trim().length === 0) {
+    return 'Content is required';
+  }
+  if (content.length > MAX_CONTENT_LENGTH) {
+    return `Content must be at most ${MAX_CONTENT_LENGTH} characters`;
+  }
+  if (isPublic !== undefined && typeof isPublic !== 'boolean') {
+    return 'isPublic must be a boolean';
+  }
+  if (tags !== undefined) {
+    if (!Array.isArray(tags) || tags.length > MAX_TAGS || !tags.every(t => typeof t === 'string')) {
+      return `tags must be an array of up to ${MAX_TAGS} strings`;
+    }
+  }
+  return null;
+}
+
+// Every post route requires a valid Bearer token
+router.use(authenticate);
+
+// GET /api/posts - the caller's own posts plus public posts from everyone
+router.get('/', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT p.*, u.username AS author_name
+       FROM posts p
+       JOIN users u ON p.user_id = u.id
+       WHERE p.user_id = $1 OR p.is_public = true
+       ORDER BY p.created_at DESC
+       LIMIT 50`,
+      [req.user.userId]
+    );
+    return res.status(200).json(result.rows);
+  } catch (err) {
+    console.error('Failed to load posts:', err);
+    return res.status(500).json({ error: 'Failed to load posts' });
+  }
+});
+
+// POST /api/posts
+router.post('/', async (req, res) => {
+  const { content, isPublic = false, tags = [] } = req.body || {};
+
+  const problem = validatePost({ content, isPublic, tags });
+  if (problem) {
+    return res.status(400).json({ error: problem });
   }
 
   try {
-    const token = authHeader.substring(7);
-    const decoded = verifyJWT(token);
-
-    const query = `
-      SELECT p.*, u.username as author_name
-      FROM posts p
-      JOIN users u ON p.user_id = u.id
-      WHERE p.user_id = $1 OR p.is_public = true
-      ORDER BY p.created_at DESC
-      LIMIT 50
-    `;
-    const result = await db.query(query, [decoded.userId]);
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(result.rows));
+    const contentHash = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+    const result = await db.query(
+      `INSERT INTO posts (user_id, content, content_hash, is_public, tags, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+       RETURNING *`,
+      [req.user.userId, content, contentHash, isPublic, JSON.stringify(tags)]
+    );
+    return res.status(201).json(result.rows[0]);
   } catch (err) {
-    console.error(err);
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Failed to load posts' }));
+    console.error('Failed to create post:', err);
+    return res.status(500).json({ error: 'Failed to create post' });
   }
-};
+});
 
-// POST /api/posts
-postsRoutes['POST /api/posts'] = async (req, res) => {
-  // Check authentication
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.writeHead(401, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'No token provided' }));
-    return;
-  }
-
-  // Parse JSON body
-  if (req.headers['content-type'] === 'application/json') {
-    let body = '';
-    req.on('data', chunk => {
-      body += chunk.toString();
-    });
-    req.on('end', async () => {
-      try {
-        req.body = JSON.parse(body);
-        const token = authHeader.substring(7);
-        const decoded = verifyJWT(token);
-
-        const { content, isPublic } = req.body;
-
-        const query = `
-          INSERT INTO posts (user_id, content, is_public, created_at)
-          VALUES ($1, $2, $3, NOW())
-          RETURNING *
-        `;
-        const values = [decoded.userId, content, isPublic || false];
-        const result = await db.query(query, values);
-
-        res.writeHead(201, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(result.rows[0]));
-      } catch (err) {
-        console.error(err);
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Failed to create post' }));
-      }
-    });
-  } else {
-    res.writeHead(400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Content-Type must be application/json' }));
-  }
-};
-
-module.exports = postsRoutes;
+module.exports = router;
