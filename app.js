@@ -1,0 +1,48 @@
+/**
+ * Express application (no side effects: does not connect to the database or listen).
+ * server.js wires this to an HTTP server; tests import it directly.
+ */
+
+const express = require('express');
+const path = require('path');
+const authRoutes = require('./routes/auth');
+const { corsHeaders } = require('./utils/auth');
+
+const app = express();
+
+app.disable('x-powered-by');
+
+// CORS + preflight
+app.use((req, res, next) => {
+  corsHeaders(res);
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+  next();
+});
+
+// JSON body parsing
+app.use(express.json());
+
+// API routes
+app.use('/api/auth', authRoutes);
+
+// Malformed JSON and other body-parser errors
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON' });
+  }
+  next(err);
+});
+
+// Static assets and HTML pages (same layout the original server served)
+app.use('/static', express.static(path.join(__dirname, 'static')));
+app.use(express.static(path.join(__dirname, 'views'), { extensions: ['html'] }));
+
+// Final error handler
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+module.exports = app;
