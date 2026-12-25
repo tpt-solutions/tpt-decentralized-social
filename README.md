@@ -105,7 +105,7 @@ These are read by modules that are not mounted by `server.js` yet. Setting them 
 | Server | `HOST`, `CORS_ORIGIN`, `LOG_LEVEL` |
 | Redis (optional cache) | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` |
 | Email (other providers) | `EMAIL_PROVIDER`, `SENDGRID_API_KEY` |
-| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASIC`, `STRIPE_PRICE_PRO` |
 | PayPal | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` |
 | IPFS | `IPFS_HOST`, `IPFS_PORT`, `IPFS_PROTOCOL`, `IPFS_GATEWAY` |
 | Web3 | `WEB3_PROVIDER`, `CHAIN_ID` |
@@ -257,16 +257,19 @@ tpt-social/
 
 | Plan | Price | Features |
 |------|-------|----------|
-| Basic | $9.99/mo | Up to 100 posts, basic encryption |
-| Pro | $19.99/mo | Unlimited posts, advanced features |
-| Enterprise | Custom | All features, white-label options |
+| Basic | $9.99/mo | Up to 100 posts. Also the plan for accounts with no subscription |
+| Pro | $19.99/mo | Unlimited posts |
+| Enterprise | Custom | Sold by hand; no self-serve checkout |
 
 ### Payment Integration
-- **Stripe**: Primary payment processor
-- **PayPal**: Alternative payment method
-- **Paddle**: Additional gateway support
-- Webhook handling for subscription events
-- Automatic billing and dunning management
+- **Stripe** is the only payment provider. PayPal and Paddle are not implemented
+- Self-serve checkout for Basic and Pro (`POST /api/payments/checkout`)
+- Entitlement: `active`, `trialing` and `past_due` keep the paid plan; `canceled` and `unpaid` fall back to Basic
+- Payment retries and dunning are handled by Stripe. A failed invoice marks the subscription `past_due`
+- Webhook at `POST /api/payments/webhook`, verified with `STRIPE_WEBHOOK_SECRET` against the raw request body. It handles `checkout.session.completed`, `customer.subscription.created|updated|deleted` and `invoice.payment_failed`
+- Posts over the Basic limit return `402`
+
+Configure a webhook endpoint in Stripe that points to `/api/payments/webhook`, and subscribe it to the events above.
 
 ## 🌐 Decentralization Features
 

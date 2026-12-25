@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
+const { PLANS, currentPlan } = require('../utils/plans');
 
 const router = express.Router();
 
@@ -62,13 +63,27 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    const { plan } = await currentPlan(req.user.userId);
+    const postLimit = PLANS[plan].postLimit;
+
     const contentHash = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+    // The limit check and the insert are one statement, so the count cannot be
+    // stale when it is read. Unlimited plans pass a NULL limit.
     const result = await db.query(
       `INSERT INTO posts (user_id, content, content_hash, is_public, tags, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+       SELECT $1, $2, $3, $4, $5, NOW(), NOW()
+       WHERE $6::int IS NULL
+          OR (SELECT COUNT(*) FROM posts WHERE user_id = $1) < $6::int
        RETURNING *`,
-      [req.user.userId, content, contentHash, isPublic, JSON.stringify(tags)]
+      [req.user.userId, content, contentHash, isPublic, JSON.stringify(tags), postLimit]
     );
+    if (result.rows.length === 0) {
+      return res.status(402).json({
+        error: `The ${PLANS[plan].name} plan allows ${postLimit} posts. Upgrade to Pro for unlimited posts.`,
+        plan,
+        postLimit
+      });
+    }
     return res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error('Failed to create post:', err);

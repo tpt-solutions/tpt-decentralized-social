@@ -32,6 +32,7 @@ module.exports = {
     'routes/posts.js',
     'routes/admin.js',
     'routes/mfa.js',
+    'routes/payments.js',
     'middleware/permissions.js',
     'middleware/rateLimit.js',
     'utils/auth.js',
@@ -39,6 +40,8 @@ module.exports = {
     'utils/secretBox.js',
     'utils/totp.js',
     'utils/mfa.js',
+    'utils/plans.js',
+    'utils/stripe.js',
     'utils/string.js',
     'utils/date.js',
     'config/database.js'

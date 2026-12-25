@@ -259,7 +259,60 @@
         "responses": {
           "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Post" } } } },
           "400": { "description": "Invalid input", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "No live session" },
+          "402": { "description": "Basic plan post limit (100) reached; upgrade to Pro", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/payments/subscription": {
+      "get": {
+        "tags": ["payments"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Your current plan and its post limit. Accounts without a subscription are on Basic.",
+        "responses": {
+          "200": { "description": "Current plan", "content": { "application/json": { "schema": {
+            "type": "object",
+            "properties": {
+              "plan": { "type": "string", "enum": ["basic", "pro", "enterprise"] },
+              "name": { "type": "string" },
+              "status": { "type": "string", "nullable": true },
+              "postLimit": { "type": "integer", "nullable": true }
+            }
+          } } } },
           "401": { "description": "No live session" }
+        }
+      }
+    },
+    "/api/payments/checkout": {
+      "post": {
+        "tags": ["payments"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Start a Stripe Checkout session for the Basic or Pro plan. Returns the URL to redirect to.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["plan"],
+          "properties": { "plan": { "type": "string", "enum": ["basic", "pro"] } }
+        } } } },
+        "responses": {
+          "200": { "description": "Checkout URL", "content": { "application/json": { "schema": {
+            "type": "object", "properties": { "url": { "type": "string" } }
+          } } } },
+          "400": { "description": "Plan is not sold through checkout", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "401": { "description": "No live session" },
+          "409": { "description": "Already subscribed to a paid plan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "503": { "description": "Billing is not configured", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/payments/webhook": {
+      "post": {
+        "tags": ["payments"],
+        "summary": "Stripe webhook. Authenticated by the Stripe-Signature header over the raw body, not by a bearer token.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "200": { "description": "Event received (including event types that are ignored)" },
+          "400": { "description": "Missing or invalid Stripe-Signature" },
+          "500": { "description": "Processing failed; Stripe will retry" },
+          "503": { "description": "Webhook secret not configured" }
         }
       }
     },

@@ -8,6 +8,7 @@ const path = require('path');
 const authRoutes = require('./routes/auth');
 const postsRoutes = require('./routes/posts');
 const adminRoutes = require('./routes/admin');
+const { router: paymentsRoutes, handleWebhook } = require('./routes/payments');
 const { corsHeaders } = require('./utils/auth');
 
 const app = express();
@@ -23,6 +24,10 @@ app.use((req, res, next) => {
   next();
 });
 
+// Stripe webhook: the signature covers the exact raw bytes, so this must run
+// before express.json() parses the body.
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), handleWebhook);
+
 // JSON body parsing
 app.use(express.json());
 
@@ -30,6 +35,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/payments', paymentsRoutes);
 
 // Machine-readable API description (see docs/openapi.json)
 const openapiSpec = require('./docs/openapi.json');
