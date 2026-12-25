@@ -105,6 +105,7 @@ These are read by modules that are not mounted by `server.js` yet. Setting them 
 | Server | `HOST`, `CORS_ORIGIN`, `LOG_LEVEL` |
 | Redis (optional cache) | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` |
 | Email (other providers) | `EMAIL_PROVIDER`, `SENDGRID_API_KEY` |
+| Crypto | `CRYPTO_CHAIN_ID`, `CRYPTO_RPC_URL`, `CRYPTO_USDC_ADDRESS`, `CRYPTO_MERCHANT_ADDRESS`, `CRYPTO_CONFIRMATIONS`, `CRYPTO_START_BLOCK`, `CRYPTO_SCAN_INTERVAL_MS` |
 | Stripe | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASIC`, `STRIPE_PRICE_PRO` |
 | PayPal | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` |
 | IPFS | `IPFS_HOST`, `IPFS_PORT`, `IPFS_PROTOCOL`, `IPFS_GATEWAY` |
@@ -269,12 +270,31 @@ tpt-social/
 | Enterprise | Custom | Sold by hand; no self-serve checkout |
 
 ### Payment Integration
-- **Stripe** is the only payment provider. PayPal and Paddle are not implemented
+- **Crypto (USDC)** is the decentralised option: pay from your own wallet, no funds held by the service (see Crypto Payments below)
+- **Stripe** handles card payments for users who prefer them. PayPal and Paddle are not implemented
 - Self-serve checkout for Basic and Pro (`POST /api/payments/checkout`)
 - Entitlement: `active`, `trialing` and `past_due` keep the paid plan; `canceled` and `unpaid` fall back to Basic
 - Payment retries and dunning are handled by Stripe. A failed invoice marks the subscription `past_due`
 - Webhook at `POST /api/payments/webhook`, verified with `STRIPE_WEBHOOK_SECRET` against the raw request body. It handles `checkout.session.completed`, `customer.subscription.created|updated|deleted` and `invoice.payment_failed`
 - Posts over the Basic limit return `402`
+
+### Crypto Payments (USDC)
+
+Pay for Basic or Pro in USDC on an EVM chain. The service never holds funds: the customer sends the exact amount from their own wallet to the merchant address, and the service reads the public chain to confirm it.
+
+1. `POST /api/payments/crypto/intents` with `{ plan: pro, payerAddress: 0x… }`. Returns the exact amount (for example `19.990000`), the USDC contract, the chain id and the merchant address. The quote expires after 60 minutes.
+2. The customer sends that exact amount from `payerAddress`.
+3. The watcher (inside the server process, started when `CRYPTO_RPC_URL` is set) reads USDC `Transfer` events to the merchant address. A transfer confirms a purchase when it comes from the same address, for the same amount, before the quote expires. The purchase grants 30 days. Buying again before the period ends adds 30 days on top.
+4. `GET /api/payments/crypto/intents/:id` shows pending, paid or expired.
+
+Rules and limits:
+- Only blocks with `CRYPTO_CONFIRMATIONS` (default 12) confirmations are read, which limits reorg risk.
+- Each transfer is recorded once, so rescans cannot grant a payment twice.
+- Underpayments, overpayments, transfers from other wallets and payments after expiry are recorded in `crypto_transfers` with no intent. They need manual review; the service does not refund automatically.
+- The chain id is checked against the RPC node before each scan.
+- Up to three unpaid quotes can be open per account.
+
+Configuration: `CRYPTO_CHAIN_ID`, `CRYPTO_RPC_URL`, `CRYPTO_USDC_ADDRESS`, `CRYPTO_MERCHANT_ADDRESS`, `CRYPTO_CONFIRMATIONS`, `CRYPTO_START_BLOCK` (optional; the default is to start from the current block) and `CRYPTO_SCAN_INTERVAL_MS`. Nothing has been tested against a live chain yet; the tests use a fake RPC node.
 
 Configure a webhook endpoint in Stripe that points to `/api/payments/webhook`, and subscribe it to the events above.
 

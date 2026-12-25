@@ -43,6 +43,7 @@ module.exports = {
     'utils/mfa.js',
     'utils/plans.js',
     'utils/did.js',
+    'utils/chainWatcher.js',
     'utils/stripe.js',
     'utils/string.js',
     'utils/date.js',
