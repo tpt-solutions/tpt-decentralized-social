@@ -1,15 +1,13 @@
-/**
- * GitHub Actions CI/CD Pipeline
- * Automated testing, building, and deployment
- */
+# GitHub Actions CI/CD Pipeline
+# Automated testing, building, and deployment
 
 name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ master, develop ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ master, develop ]
 
 jobs:
   test:
@@ -48,16 +46,16 @@ jobs:
 
     - name: Create test environment file
       run: |
-        cat > .env.test << EOF
-        NODE_ENV=test
-        PORT=3002
-        DB_HOST=localhost
-        DB_PORT=5432
-        DB_NAME=tpt_test
-        DB_USER=postgres
-        DB_PASSWORD=postgres
-        JWT_SECRET=test_jwt_secret_key_for_ci_cd_pipeline
-        EOF
+        {
+          echo "NODE_ENV=test"
+          echo "PORT=3002"
+          echo "DB_HOST=localhost"
+          echo "DB_PORT=5432"
+          echo "DB_NAME=tpt_test"
+          echo "DB_USER=postgres"
+          echo "DB_PASSWORD=postgres"
+          echo "JWT_SECRET=test_jwt_secret_key_for_ci_cd_pipeline"
+        } > .env.test
 
     - name: Wait for PostgreSQL
       run: |
@@ -122,7 +120,7 @@ jobs:
     name: Build Application
     runs-on: ubuntu-latest
     needs: test
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
 
     steps:
     - name: Checkout code
@@ -176,21 +174,21 @@ jobs:
 
     - name: Create staging environment file
       run: |
-        cat > .env.staging << EOF
-        NODE_ENV=staging
-        PORT=3001
-        DB_HOST=${{ secrets.STAGING_DB_HOST }}
-        DB_PORT=5432
-        DB_NAME=${{ secrets.STAGING_DB_NAME }}
-        DB_USER=${{ secrets.STAGING_DB_USER }}
-        DB_PASSWORD=${{ secrets.STAGING_DB_PASSWORD }}
-        JWT_SECRET=${{ secrets.STAGING_JWT_SECRET }}
-        REDIS_HOST=${{ secrets.STAGING_REDIS_HOST }}
-        REDIS_PASSWORD=${{ secrets.STAGING_REDIS_PASSWORD }}
-        SMTP_HOST=${{ secrets.STAGING_SMTP_HOST }}
-        SMTP_USER=${{ secrets.STAGING_SMTP_USER }}
-        SMTP_PASSWORD=${{ secrets.STAGING_SMTP_PASSWORD }}
-        EOF
+        {
+          echo "NODE_ENV=staging"
+          echo "PORT=3001"
+          echo "DB_HOST=${{ secrets.STAGING_DB_HOST }}"
+          echo "DB_PORT=5432"
+          echo "DB_NAME=${{ secrets.STAGING_DB_NAME }}"
+          echo "DB_USER=${{ secrets.STAGING_DB_USER }}"
+          echo "DB_PASSWORD=${{ secrets.STAGING_DB_PASSWORD }}"
+          echo "JWT_SECRET=${{ secrets.STAGING_JWT_SECRET }}"
+          echo "REDIS_HOST=${{ secrets.STAGING_REDIS_HOST }}"
+          echo "REDIS_PASSWORD=${{ secrets.STAGING_REDIS_PASSWORD }}"
+          echo "SMTP_HOST=${{ secrets.STAGING_SMTP_HOST }}"
+          echo "SMTP_USER=${{ secrets.STAGING_SMTP_USER }}"
+          echo "SMTP_PASSWORD=${{ secrets.STAGING_SMTP_PASSWORD }}"
+        } > .env.staging
 
     - name: Deploy to staging server
       uses: appleboy/ssh-action@v1.0.0
@@ -225,7 +223,7 @@ jobs:
     name: Deploy to Production
     runs-on: ubuntu-latest
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/master'
     environment: production
 
     steps:
@@ -243,23 +241,23 @@ jobs:
 
     - name: Create production environment file
       run: |
-        cat > .env.production << EOF
-        NODE_ENV=production
-        PORT=3000
-        DB_HOST=${{ secrets.PROD_DB_HOST }}
-        DB_PORT=5432
-        DB_NAME=${{ secrets.PROD_DB_NAME }}
-        DB_USER=${{ secrets.PROD_DB_USER }}
-        DB_PASSWORD=${{ secrets.PROD_DB_PASSWORD }}
-        JWT_SECRET=${{ secrets.PROD_JWT_SECRET }}
-        REDIS_HOST=${{ secrets.PROD_REDIS_HOST }}
-        REDIS_PASSWORD=${{ secrets.PROD_REDIS_PASSWORD }}
-        SMTP_HOST=${{ secrets.PROD_SMTP_HOST }}
-        SMTP_USER=${{ secrets.PROD_SMTP_USER }}
-        SMTP_PASSWORD=${{ secrets.PROD_SMTP_PASSWORD }}
-        SENDGRID_API_KEY=${{ secrets.PROD_SENDGRID_API_KEY }}
-        STRIPE_SECRET_KEY=${{ secrets.PROD_STRIPE_SECRET_KEY }}
-        EOF
+        {
+          echo "NODE_ENV=production"
+          echo "PORT=3000"
+          echo "DB_HOST=${{ secrets.PROD_DB_HOST }}"
+          echo "DB_PORT=5432"
+          echo "DB_NAME=${{ secrets.PROD_DB_NAME }}"
+          echo "DB_USER=${{ secrets.PROD_DB_USER }}"
+          echo "DB_PASSWORD=${{ secrets.PROD_DB_PASSWORD }}"
+          echo "JWT_SECRET=${{ secrets.PROD_JWT_SECRET }}"
+          echo "REDIS_HOST=${{ secrets.PROD_REDIS_HOST }}"
+          echo "REDIS_PASSWORD=${{ secrets.PROD_REDIS_PASSWORD }}"
+          echo "SMTP_HOST=${{ secrets.PROD_SMTP_HOST }}"
+          echo "SMTP_USER=${{ secrets.PROD_SMTP_USER }}"
+          echo "SMTP_PASSWORD=${{ secrets.PROD_SMTP_PASSWORD }}"
+          echo "SENDGRID_API_KEY=${{ secrets.PROD_SENDGRID_API_KEY }}"
+          echo "STRIPE_SECRET_KEY=${{ secrets.PROD_STRIPE_SECRET_KEY }}"
+        } > .env.production
 
     - name: Backup production database
       uses: appleboy/ssh-action@v1.0.0
@@ -282,7 +280,7 @@ jobs:
         port: ${{ secrets.PROD_PORT }}
         script: |
           cd /opt/tpt-social-network
-          git pull origin main
+          git pull origin master
           cp .env.production .env
           npm ci --production
           npm run build || echo "No build script"
@@ -326,7 +324,7 @@ jobs:
     name: Security Scan
     runs-on: ubuntu-latest
     needs: test
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
 
     steps:
     - name: Checkout code
