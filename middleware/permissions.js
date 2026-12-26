@@ -8,7 +8,7 @@ const { db } = require('../config/database');
  */
 const ROLE_PERMISSIONS = {
   user: ['posts:read', 'posts:write'],
-  admin: ['posts:read', 'posts:write', 'users:read', 'users:manage', 'payments:read']
+  admin: ['posts:read', 'posts:write', 'users:read', 'users:manage', 'payments:read', 'payments:manage']
 };
 
 function hasPermission(role, permission) {

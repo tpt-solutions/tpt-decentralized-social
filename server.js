@@ -40,6 +40,19 @@ async function startServer() {
       console.log(`Crypto payment watcher running on chain ${chain.chainId}`);
     }
 
+    // IPFS: retry failed pins and unpin deleted posts, if a node is configured
+    const { readIpfsConfig } = require('./utils/ipfs');
+    const { startIpfsWorker } = require('./utils/ipfsJobs');
+    const ipfs = readIpfsConfig();
+    if (ipfs) {
+      startIpfsWorker({ db, apiUrl: ipfs.apiUrl });
+      console.log('IPFS job worker running');
+    }
+
+    // Renewal reminders for crypto subscriptions (emails only if mail is configured)
+    const { startRenewalWorker } = require('./utils/renewals');
+    startRenewalWorker({ db });
+
     server.listen(PORT, HOST, () => {
       console.log(`Server running at http://${HOST}:${PORT}`);
       console.log('WebSocket server ready for real-time connections');

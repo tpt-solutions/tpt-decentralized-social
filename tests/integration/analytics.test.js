@@ -107,7 +107,7 @@ describe('Admin analytics', () => {
     const res = await request(app)
       .get('/api/admin/analytics')
       .set('Authorization', `Bearer ${adminToken}`);
-    const { basic, pro, enterprise } = res.body.plans;
-    expect(basic + pro + enterprise).toBe(res.body.users.total);
+    const { free, basic, pro, enterprise } = res.body.plans;
+    expect(free + basic + pro + enterprise).toBe(res.body.users.total);
   });
 });

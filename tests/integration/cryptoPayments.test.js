@@ -282,7 +282,7 @@ describe('Crypto payments', () => {
       const transfer = await db.query('SELECT intent_id FROM crypto_transfers WHERE payer_address = $1', [payer]);
       expect(transfer.rows).toHaveLength(1);
       expect(transfer.rows[0].intent_id).toBeNull();
-      expect(await currentPlan(user.id)).toEqual({ plan: 'basic', status: null });
+      expect(await currentPlan(user.id)).toEqual({ plan: 'free', status: null });
     });
 
     test('transfers from other wallets never match', async () => {
@@ -329,7 +329,7 @@ describe('Crypto payments', () => {
 
       const intent = await db.query('SELECT status FROM crypto_intents WHERE id = $1', [created.body.id]);
       expect(intent.rows[0].status).toBe('expired');
-      expect(await currentPlan(user.id)).toEqual({ plan: 'basic', status: null });
+      expect(await currentPlan(user.id)).toEqual({ plan: 'free', status: null });
     });
 
     test('only blocks with enough confirmations are read', async () => {
@@ -376,14 +376,14 @@ describe('Crypto payments', () => {
       expect(Number(rows.rows[0].spread)).toBeGreaterThan(29);
     });
 
-    test('a lapsed crypto period falls back to Basic', async () => {
+    test('a lapsed crypto period falls back to Free', async () => {
       const user = await makeUser('lapsed');
       await db.query(
         `INSERT INTO subscriptions (user_id, plan, status, stripe_subscription_id, period_end, created_at, updated_at)
          VALUES ($1, 'pro', 'active', NULL, NOW() - INTERVAL '1 day', NOW(), NOW())`,
         [user.id]
       );
-      expect(await currentPlan(user.id)).toEqual({ plan: 'basic', status: null });
+      expect(await currentPlan(user.id)).toEqual({ plan: 'free', status: null });
     });
   });
 

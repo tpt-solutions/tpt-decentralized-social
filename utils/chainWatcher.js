@@ -18,7 +18,6 @@
 
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'; // keccak256("Transfer(address,address,uint256)")
 const SCAN_KEY = 'usdc';
-const PERIOD_INTERVAL = '30 days';
 const USDC_DECIMALS = 6n;
 
 function addressToTopic(address) {
@@ -74,6 +73,20 @@ async function expireIntents(db) {
   await db.query(`UPDATE crypto_intents SET status = 'expired' WHERE status = 'pending' AND expires_at <= NOW()`);
 }
 
+// Unmatched transfers keep the payer address for REDACTION_DAYS, for review. After that the
+// address is removed and the amount and block are kept as an aggregate record.
+const REDACTION_DAYS = 90;
+
+async function redactOldTransfers(db) {
+  await db.query(
+    `UPDATE crypto_transfers
+     SET payer_address = NULL, redacted_at = NOW()
+     WHERE intent_id IS NULL AND redacted_at IS NULL
+       AND seen_at < NOW() - ($1 || ' days')::interval`,
+    [String(REDACTION_DAYS)]
+  );
+}
+
 /** Tries to pay one recorded transfer. Returns the paid intent, or null. */
 async function matchTransfer(db, { id, payer, amount, txHash }) {
   const claimed = await db.query(
@@ -87,7 +100,7 @@ async function matchTransfer(db, { id, payer, amount, txHash }) {
        LIMIT 1
        FOR UPDATE SKIP LOCKED
      )
-     RETURNING id, user_id, plan`,
+     RETURNING id, user_id, plan, period_days`,
     [payer, amount.toString(), txHash]
   );
   if (claimed.rows.length === 0) return null;
@@ -102,10 +115,10 @@ async function matchTransfer(db, { id, payer, amount, txHash }) {
          COALESCE((SELECT MAX(period_end) FROM subscriptions
                    WHERE user_id = $1 AND stripe_subscription_id IS NULL), NOW()),
          NOW()
-       ) + INTERVAL '${PERIOD_INTERVAL}',
+       ) + ($3 || ' days')::interval,
        NOW(), NOW()
      )`,
-    [intent.user_id, intent.plan]
+    [intent.user_id, intent.plan, String(intent.period_days)]
   );
   await db.query('UPDATE crypto_transfers SET intent_id = $2 WHERE id = $1', [id, intent.id]);
   return intent;
@@ -116,6 +129,7 @@ async function matchTransfer(db, { id, payer, amount, txHash }) {
  * @returns {Promise<{from: number|null, to: number|null, transfers: number, matched: number}>}
  */
 async function scanOnce({ rpc, db, config, maxBlocks = 500 }) {
+  await redactOldTransfers(db);
   const chainId = parseInt(await rpc.call('eth_chainId'), 16);
   if (chainId !== config.chainId) {
     throw new Error(`RPC is on chain ${chainId}, expected ${config.chainId}`);
@@ -208,6 +222,8 @@ module.exports = {
   formatUsdc,
   readCryptoConfig,
   createRpcClient,
+  redactOldTransfers,
+  REDACTION_DAYS,
   scanOnce,
   startWatcher
 };

@@ -2,12 +2,13 @@ const express = require('express');
 const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { getStripe } = require('../utils/stripe');
-const { PLANS, ENTITLED_STATUSES, currentPlan } = require('../utils/plans');
+const { PLANS, PERIOD_DAYS, ENTITLED_STATUSES, currentPlan } = require('../utils/plans');
 const { readCryptoConfig, formatUsdc } = require('../utils/chainWatcher');
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const INTENT_TTL_MINUTES = 60;
 const MAX_PENDING_INTENTS = 3;
+const REFUND_POLICY = 'Payments sent for a quote that is wrong in amount, sent late, or sent from a different wallet are refunded manually within 14 days. Contact support with the transaction hash.';
 
 const router = express.Router();
 
@@ -196,11 +197,15 @@ router.post('/checkout', async (req, res) => {
 // Returns the exact USDC amount to send from payerAddress to the merchant address.
 // Nothing is held by the service: the customer pays the merchant directly on chain.
 router.post('/crypto/intents', async (req, res) => {
-  const { plan, payerAddress } = req.body || {};
+  const { plan, payerAddress, period = 'monthly' } = req.body || {};
   const config = PLANS[plan];
   if (!config || !config.usdcUnits) {
     return res.status(400).json({ error: 'Choose a plan that can be paid in USDC: basic or pro' });
   }
+  if (!Object.prototype.hasOwnProperty.call(PERIOD_DAYS, period)) {
+    return res.status(400).json({ error: 'period must be monthly or annual' });
+  }
+  const amountUnits = period === 'annual' ? config.annualUsdcUnits : config.usdcUnits;
   if (typeof payerAddress !== 'string' || !ADDRESS_RE.test(payerAddress)) {
     return res.status(400).json({ error: 'payerAddress must be an Ethereum address (0x followed by 40 hex characters)' });
   }
@@ -213,13 +218,13 @@ router.post('/crypto/intents', async (req, res) => {
   try {
     // The cap check and the insert are one statement, so the count cannot be stale
     const result = await db.query(
-      `INSERT INTO crypto_intents (user_id, plan, payer_address, amount_units, expires_at)
-       SELECT $1, $2, $3, $4, NOW() + ($5 || ' minutes')::interval
+      `INSERT INTO crypto_intents (user_id, plan, payer_address, amount_units, expires_at, period_days)
+       SELECT $1, $2, $3, $4, NOW() + ($5 || ' minutes')::interval, $7
        WHERE (SELECT COUNT(*) FROM crypto_intents
               WHERE user_id = $1 AND status = 'pending' AND expires_at > NOW()) < $6
-       RETURNING id, plan, amount_units, expires_at`,
-      [req.user.userId, plan, payerAddress.toLowerCase(), config.usdcUnits.toString(),
-       String(INTENT_TTL_MINUTES), MAX_PENDING_INTENTS]
+       RETURNING id, plan, amount_units, expires_at, period_days`,
+      [req.user.userId, plan, payerAddress.toLowerCase(), amountUnits.toString(),
+       String(INTENT_TTL_MINUTES), MAX_PENDING_INTENTS, PERIOD_DAYS[period]]
     );
     if (result.rows.length === 0) {
       return res.status(429).json({ error: 'You have too many unpaid purchases open. Wait for them to expire or complete one.' });
@@ -230,6 +235,9 @@ router.post('/crypto/intents', async (req, res) => {
       plan: row.plan,
       amount: formatUsdc(row.amount_units),
       amountUnits: String(row.amount_units),
+      period,
+      periodDays: row.period_days,
+      refundPolicy: REFUND_POLICY,
       token: chain.token,
       chainId: chain.chainId,
       payTo: chain.merchant,

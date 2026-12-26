@@ -45,6 +45,8 @@ module.exports = {
     'utils/did.js',
     'utils/chainWatcher.js',
     'utils/ipfs.js',
+    'utils/ipfsJobs.js',
+    'utils/renewals.js',
     'utils/stripe.js',
     'utils/string.js',
     'utils/date.js',

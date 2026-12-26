@@ -98,7 +98,11 @@ router.delete('/', async (req, res) => {
     // One statement, so either every change applies or none does
     await db.query(
       `WITH removed_posts AS (
-         DELETE FROM posts WHERE user_id = $1 RETURNING id
+         DELETE FROM posts WHERE user_id = $1 RETURNING id, cid
+       ), queued_unpins AS (
+         INSERT INTO ipfs_jobs (kind, cid)
+         SELECT 'unpin', cid FROM removed_posts WHERE cid IS NOT NULL
+         RETURNING id
        ), removed_subscriptions AS (
          DELETE FROM subscriptions WHERE user_id = $1 RETURNING id
        ), removed_purchases AS (

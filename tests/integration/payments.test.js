@@ -92,13 +92,13 @@ describe('Payments API Integration', () => {
       expect(res.status).toBe(401);
     });
 
-    test('reports Basic with no subscription', async () => {
+    test('reports Free with no subscription', async () => {
       const user = await makeUser('sub-none');
       const res = await request(app)
         .get('/api/payments/subscription')
         .set('Authorization', `Bearer ${user.token}`);
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ plan: 'basic', status: null, postLimit: 100 });
+      expect(res.body).toMatchObject({ plan: 'free', status: null, postLimit: 20 });
     });
   });
 
@@ -112,7 +112,7 @@ describe('Payments API Integration', () => {
         .set('Authorization', `Bearer ${user.token}`)
         .send({ content: 'one more' });
       expect(blocked.status).toBe(402);
-      expect(blocked.body).toMatchObject({ plan: 'basic', postLimit: 100 });
+      expect(blocked.body).toMatchObject({ plan: 'free', postLimit: 20 });
 
       await setSubscription({ userId: user.id, plan: 'pro', status: 'active', stripeId: 'sub_test_limit_pro' });
 

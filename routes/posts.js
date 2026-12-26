@@ -4,6 +4,7 @@ const { db } = require('../config/database');
 const { authenticate } = require('../utils/auth');
 const { PLANS, currentPlan } = require('../utils/plans');
 const { readIpfsConfig, pinContent } = require('../utils/ipfs');
+const { enqueuePin } = require('../utils/ipfsJobs');
 
 const router = express.Router();
 
@@ -99,7 +100,8 @@ router.post('/', async (req, res) => {
         );
         post = updated.rows[0];
       } catch (err) {
-        console.error('IPFS pinning failed; post saved without a CID:', err.message);
+        console.error('IPFS pinning failed; queued for retry:', err.message);
+        await enqueuePin(db, post.id);
       }
     }
     return res.status(201).json(post);

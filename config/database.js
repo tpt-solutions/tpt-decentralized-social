@@ -179,7 +179,41 @@ async function createTables() {
       key VARCHAR(50) PRIMARY KEY,
       last_block BIGINT NOT NULL
     )
+    `,
+    // Crypto periods: monthly (30 days) or annual (365 days)
+    `ALTER TABLE crypto_intents ADD COLUMN IF NOT EXISTS period_days INTEGER NOT NULL DEFAULT 30`,
+    // Unmatched transfers: resolved by an admin (refunded or dismissed), and the payer
+    // address is removed after the retention period (redacted_at is set then)
+    `ALTER TABLE crypto_transfers ADD COLUMN IF NOT EXISTS resolution VARCHAR(20)`,
+    `ALTER TABLE crypto_transfers ADD COLUMN IF NOT EXISTS refund_tx_hash VARCHAR(66)`,
+    `ALTER TABLE crypto_transfers ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ`,
+    `ALTER TABLE crypto_transfers ADD COLUMN IF NOT EXISTS resolved_by INTEGER`,
+    `ALTER TABLE crypto_transfers ADD COLUMN IF NOT EXISTS redacted_at TIMESTAMPTZ`,
+    `ALTER TABLE crypto_transfers ALTER COLUMN payer_address DROP NOT NULL`,
+    // One renewal reminder per user per period end
     `
+    CREATE TABLE IF NOT EXISTS renewal_reminders (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      period_end TIMESTAMPTZ NOT NULL,
+      sent_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (user_id, period_end)
+    )
+    `,
+    // Work queue for IPFS: pin a post whose first pin failed, or unpin a deleted post
+    `
+    CREATE TABLE IF NOT EXISTS ipfs_jobs (
+      id SERIAL PRIMARY KEY,
+      kind VARCHAR(10) NOT NULL CHECK (kind IN ('pin', 'unpin')),
+      cid VARCHAR(100),
+      post_id INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_error TEXT,
+      done_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+    `,
+    `CREATE INDEX IF NOT EXISTS ipfs_jobs_due_idx ON ipfs_jobs (next_attempt_at) WHERE done_at IS NULL`
   ];
 
   // Several processes (e.g. parallel test workers) may start at once. Concurrent
