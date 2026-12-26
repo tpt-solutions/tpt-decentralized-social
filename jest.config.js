@@ -19,7 +19,9 @@ module.exports = {
   testPathIgnorePatterns: [
     '<rootDir>/node_modules/',
     '<rootDir>/tests/e2e/',
-    '<rootDir>/coverage/'
+    '<rootDir>/coverage/',
+    // Legacy standalone runner with no Jest tests; the real suites live in tests/
+    '<rootDir>/test.js'
   ],
 
   // Coverage configuration
