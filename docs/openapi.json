@@ -274,7 +274,7 @@
           "200": { "description": "Current plan", "content": { "application/json": { "schema": {
             "type": "object",
             "properties": {
-              "plan": { "type": "string", "enum": ["basic", "pro", "enterprise"] },
+              "plan": { "type": "string", "enum": ["free", "basic", "pro", "enterprise"] },
               "name": { "type": "string" },
               "status": { "type": "string", "nullable": true },
               "postLimit": { "type": "integer", "nullable": true }
@@ -313,6 +313,7 @@
           "type": "object", "required": ["plan", "payerAddress"],
           "properties": {
             "plan": { "type": "string", "enum": ["basic", "pro"] },
+            "period": { "type": "string", "enum": ["monthly", "annual"], "default": "monthly" },
             "payerAddress": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" }
           }
         } } } },
@@ -432,6 +433,27 @@
           "200": { "description": "Unmatched transfers" },
           "401": { "description": "No live session" },
           "403": { "description": "Insufficient permissions" }
+        }
+      }
+    },
+    "/api/admin/crypto/transfers/{id}/resolve": {
+      "post": {
+        "tags": ["admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Record the decision on an unmatched transfer: refunded (with the refund transaction hash) or dismissed. Requires payments:manage.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["action"],
+          "properties": {
+            "action": { "type": "string", "enum": ["refunded", "dismissed"] },
+            "refundTxHash": { "type": "string", "description": "Required when action is refunded" }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "Decision recorded" },
+          "400": { "description": "Invalid action or missing refund hash" },
+          "403": { "description": "Insufficient permissions" },
+          "404": { "description": "No open unmatched transfer with that id" }
         }
       }
     },

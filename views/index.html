@@ -6,6 +6,9 @@
     <title>TPT Decentralized Social Network</title>
     <meta name="description" content="A privacy-focused decentralized social network platform">
     <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#4f46e5">
 </head>
 <body>
     <header>
@@ -157,5 +160,6 @@
     </footer>
 
     <script src="/static/js/app.js"></script>
+    <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js"); }</script>
 </body>
 </html>

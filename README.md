@@ -265,18 +265,21 @@ tpt-social/
 
 | Plan | Price | Features |
 |------|-------|----------|
-| Basic | $9.99/mo | Up to 100 posts. Also the plan for accounts with no subscription |
-| Pro | $19.99/mo | Unlimited posts |
+| Free | $0 | Up to 20 posts. The plan for every account without a paid subscription |
+| Basic | $9.99/mo, or $99.90/year in USDC | Up to 100 posts |
+| Pro | $19.99/mo, or $199.90/year in USDC | Unlimited posts |
 | Enterprise | Custom | Sold by hand; no self-serve checkout |
+
+Free cannot be bought. Annual USDC purchases cost ten months and last 365 days.
 
 ### Payment Integration
 - **Crypto (USDC)** is the decentralised option: pay from your own wallet, no funds held by the service (see Crypto Payments below)
 - **Stripe** handles card payments for users who prefer them. PayPal and Paddle are not implemented
 - Self-serve checkout for Basic and Pro (`POST /api/payments/checkout`)
-- Entitlement: `active`, `trialing` and `past_due` keep the paid plan; `canceled` and `unpaid` fall back to Basic
+- Entitlement: `active`, `trialing` and `past_due` keep the paid plan; `canceled` and `unpaid` fall back to Free
 - Payment retries and dunning are handled by Stripe. A failed invoice marks the subscription `past_due`
 - Webhook at `POST /api/payments/webhook`, verified with `STRIPE_WEBHOOK_SECRET` against the raw request body. It handles `checkout.session.completed`, `customer.subscription.created|updated|deleted` and `invoice.payment_failed`
-- Posts over the Basic limit return `402`
+- Posts over the plan limit (20 on Free, 100 on Basic) return `402`
 
 ### Crypto Payments (USDC)
 
@@ -293,6 +296,9 @@ Rules and limits:
 - Underpayments, overpayments, transfers from other wallets and payments after expiry are recorded in `crypto_transfers` with no intent. They need manual review; the service does not refund automatically.
 - The chain id is checked against the RPC node before each scan.
 - Up to three unpaid quotes can be open per account.
+- **Refunds**: a payment that is wrong in amount, late, or from another wallet is refunded by hand from the merchant wallet within 14 days. Admins record each decision with `POST /api/admin/crypto/transfers/:id/resolve` (refunded with the refund transaction hash, or dismissed). The quote states this policy.
+- **Renewals**: crypto periods do not renew by themselves. Customers get one email three days before a period ends (only if mail is configured).
+- **Retention**: unmatched transfers keep the payer address for 90 days, then it is removed. The amount and block are kept.
 
 Configuration: `CRYPTO_CHAIN_ID`, `CRYPTO_RPC_URL`, `CRYPTO_USDC_ADDRESS`, `CRYPTO_MERCHANT_ADDRESS`, `CRYPTO_CONFIRMATIONS`, `CRYPTO_START_BLOCK` (optional; the default is to start from the current block) and `CRYPTO_SCAN_INTERVAL_MS`. Nothing has been tested against a live chain yet; the tests use a fake RPC node.
 
@@ -303,9 +309,16 @@ Configure a webhook endpoint in Stripe that points to `/api/payments/webhook`, a
 ### IPFS Integration
 - **Pinning**: with `IPFS_ENABLED=true`, each new post is added to the IPFS node and pinned. Its CID is stored in `posts.cid` and returned in the post
 - **Verification**: the content is added as one raw block with a CIDv1 computed locally. The node must answer with that CID, and the digest inside the CID is the post's SHA-256 `content_hash`. Anyone can recompute the CID from the content to check it
-- **Best effort**: if the node is down or answers with a different CID, the post is still saved with `cid` set to null. A retry job for those posts is not built yet
+- **Retry queue**: if the node is down or answers with a different CID, the post is still saved and the pin is queued. Jobs retry with backoff (2, 4, 8 minutes ...) up to 8 attempts, then stay in `ipfs_jobs` with the last error for an operator
+- **Unpin on deletion**: deleting an account queues an unpin for each of its pinned posts. Copies held by other nodes cannot be recalled, and the account deletion notice says so
+- The worker runs inside the server process when `IPFS_ENABLED=true`
 - Content addressing with hashes
 - Immutable content history
+
+### Installable Web App
+- A web manifest and icon let the site be installed on a phone or desktop (`/manifest.webmanifest`)
+- A service worker caches the app shell so it opens offline (`/sw.js`). API responses are never cached
+- The layout is responsive by design; it has not yet been checked in a browser
 
 ### Self-Sovereign Identity
 - DID (Decentralized Identifier) support
