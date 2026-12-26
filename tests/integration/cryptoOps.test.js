@@ -22,6 +22,7 @@ const MERCHANT = '0x3333333333333333333333333333333333333333';
 const TOKEN = '0x4444444444444444444444444444444444444444';
 const CHAIN_ID = 8453;
 const LIKE = 'cryptoops-%@example.com';
+const SCAN_KEY = 'usdc-cryptoops';
 
 const rand = (bytes) => '0x' + crypto.randomBytes(bytes).toString('hex');
 
@@ -91,7 +92,8 @@ describe('Crypto payment operations', () => {
       CRYPTO_CONFIRMATIONS: '12'
     };
     for (const [k, v] of Object.entries(env)) { saved[k] = process.env[k]; process.env[k] = v; }
-    config = { ...readCryptoConfig(), startBlock: 500 };
+    // Own scan cursor: cryptoPayments.test.js runs in parallel and would move a shared one
+    config = { ...readCryptoConfig(), startBlock: 500, scanKey: SCAN_KEY };
   });
 
   afterAll(async () => {
@@ -103,7 +105,7 @@ describe('Crypto payment operations', () => {
   });
 
   beforeEach(async () => {
-    await db.query(`DELETE FROM crypto_scan_state WHERE key = 'usdc'`);
+    await db.query('DELETE FROM crypto_scan_state WHERE key = $1', [SCAN_KEY]);
   });
 
   describe('plans', () => {

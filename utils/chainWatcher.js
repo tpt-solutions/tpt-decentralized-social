@@ -140,7 +140,8 @@ async function scanOnce({ rpc, db, config, maxBlocks = 500 }) {
   const head = parseInt(await rpc.call('eth_blockNumber'), 16);
   const safeHead = head - config.confirmations;
 
-  const state = await db.query('SELECT last_block FROM crypto_scan_state WHERE key = $1', [SCAN_KEY]);
+  const scanKey = config.scanKey || SCAN_KEY;
+  const state = await db.query('SELECT last_block FROM crypto_scan_state WHERE key = $1', [scanKey]);
   const from = state.rows.length > 0
     ? Number(state.rows[0].last_block) + 1
     : (config.startBlock ?? safeHead);
@@ -190,7 +191,7 @@ async function scanOnce({ rpc, db, config, maxBlocks = 500 }) {
   await db.query(
     `INSERT INTO crypto_scan_state (key, last_block) VALUES ($1, $2)
      ON CONFLICT (key) DO UPDATE SET last_block = EXCLUDED.last_block`,
-    [SCAN_KEY, to]
+    [scanKey, to]
   );
   return { from, to, transfers, matched };
 }

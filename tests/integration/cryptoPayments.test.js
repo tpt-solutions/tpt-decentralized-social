@@ -122,8 +122,11 @@ async function startPurchase(user, plan, payer) {
     .send({ plan, payerAddress: payer });
 }
 
+// Own scan cursor: cryptoOps.test.js runs in parallel and would move a shared one
+const SCAN_KEY = 'usdc-cryptopayments';
+
 async function resetScanState() {
-  await db.query(`DELETE FROM crypto_scan_state WHERE key = 'usdc'`);
+  await db.query('DELETE FROM crypto_scan_state WHERE key = $1', [SCAN_KEY]);
 }
 
 describe('Crypto payments', () => {
@@ -138,7 +141,7 @@ describe('Crypto payments', () => {
       savedEnv[k] = process.env[k];
       process.env[k] = v;
     }
-    config = { ...readCryptoConfig(), startBlock: START_BLOCK };
+    config = { ...readCryptoConfig(), startBlock: START_BLOCK, scanKey: SCAN_KEY };
   });
 
   afterAll(async () => {
